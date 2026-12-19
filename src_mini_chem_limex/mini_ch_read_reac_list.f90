@@ -10,6 +10,7 @@ contains
 
     character(len=200), intent(in) :: data_file, sp_file, net_dir, met
     integer :: i, u, j, k, u2
+    real(dp) :: sp_thresh ! photo threshold column (unused by this solver)
 
     !! Read in the reaction list
     open(newunit=u,file=trim(data_file),status='old',action='read',form='formatted')
@@ -102,7 +103,7 @@ contains
 
     do i = 1, n_sp
       g_sp(i)%id = i
-      read(u,*) g_sp(i)%c, g_sp(i)%mw, g_sp(i)%n_a
+      read(u,*) g_sp(i)%c, g_sp(i)%mw, sp_thresh, g_sp(i)%n_a
       allocate(g_sp(i)%a_l(g_sp(i)%n_a))
       read(u,*) g_sp(i)%a_l(:)
       allocate(g_sp(i)%a_h(g_sp(i)%n_a))

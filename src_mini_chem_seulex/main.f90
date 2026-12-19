@@ -39,13 +39,14 @@ program mini_chem_main
   ! Initial time
   t_now = 0.0_dp
 
+  ! Read the reaction and species list (needed to match CE table species by name)
+  call read_react_list(data_file, sp_file, net_dir, met)
+
   ! Give intial conditions to VMR array
   if (CE_IC .eqv. .True.) then
-    call interp_ce_table(n_sp, T_in, P_in, VMR_IC(:), mu, IC_file)
+    call interp_ce_table(n_sp, T_in, P_in, VMR_IC(:), mu, IC_file, g_sp(:)%c)
   end if
 
-  ! Read the reaction and species list
-  call read_react_list(data_file, sp_file, net_dir, met)
 
   ! Save the inital conditions to file
   ! Rescale IC to 1

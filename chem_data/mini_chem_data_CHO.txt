@@ -28,16 +28,16 @@ O, H2, OH, H
 H, H, H2
 #
 4, 300, 3500
-2, 4, 'solar-CH4-CO.txt'
+2, 4, 'NHCO-solar-CH4-CO.txt'
 1, 1, 1, 1, 1, 1,
 CH4, H2O, CO, H2, H2, H2
 #
 4, 300, 3500
-2, 4, 'solar-CH4-C2H2.txt'
+2, 4, 'NHCO-solar-CH4-C2H2.txt'
 1, 1, 1, 1, 1, 1
 CH4, CH4, C2H2, H2, H2, H2
 #
 4, 300, 3500
-2, 2, 'solar-CO-CH4-C2H2.txt'
+2, 2, 'NHCO-solar-CO-CH4-C2H2.txt'
 1, 1, 1, 1
 CO, CH4, C2H2, H2O

@@ -134,9 +134,10 @@ You will need to clean and recompile if any changes to the source code are made.
 The main.f90 file in each src directory gives an idea of how to interface with mini-chem. Copy the mini_*.f90 and integrator source files into your GCM compilation systems (main.f90 is not needed), then use the mini_ch_ce_interp, mini_ch_i_* and read_react_list modules into your GCM physics routine (see main.f90 for example of this).
 Typically, three main subroutines are called for mini-chem operation.
 
-call interp_ce_table(n_sp, T_in, P_in, VMR_IC(:), mu, IC_file)
+call interp_ce_table(n_sp, T_in, P_in, VMR_IC(:), mu, IC_file, g_sp(:)%c)
 
 This takes in a table file and interpolates the T and P to find the VMR and molecular weight [g mol-1] at that temperature and pressure. This is useful for initial conditions, or running a CE scheme or forcing ce if mini-chem fails at certain points.
+The optional last argument gives the network species names (g_sp(:)%c, available after read_react_list); each VMR is then taken from the table column of the same name, and the code stops if a species is missing from the table. Pass it whenever the network species are not exactly the first n_sp table columns in order (e.g. CHO or HO with the NCHO IC tables). Without it, the table columns are used in order.
 
 call read_react_list(data_file, sp_file, net_dir, met)
 

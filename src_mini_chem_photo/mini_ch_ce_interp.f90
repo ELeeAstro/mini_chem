@@ -19,7 +19,7 @@ module mini_ch_ce_interp
 
   contains
 
-  subroutine interp_ce_table(n_sp, T_in, P_in, VMR, mu, table)
+  subroutine interp_ce_table(n_sp, T_in, P_in, VMR, mu, table, sp_names)
     implicit none
 
     integer, intent(in) :: n_sp
@@ -28,6 +28,12 @@ module mini_ch_ce_interp
 
     real(dp), intent(out) :: mu
     real(dp), dimension(n_sp), intent(out) :: VMR
+    ! Optional network species names: when given, VMR(m) is taken from the
+    ! table column with the same name. Without it, columns are used in order.
+    character(len=*), dimension(n_sp), intent(in), optional :: sp_names
+
+    integer :: k
+    integer, dimension(n_sp) :: sp_idx
 
     integer :: m, i_p1, i_p2, i_p3, i_t1, i_t2, i_t3
     real(dp) :: lP_in, lT_in, y_out, T_eval, P_eval
@@ -36,6 +42,27 @@ module mini_ch_ce_interp
     if (first_call .eqv. .True.) then
       call read_ce_table(table)
       first_call = .False.
+    end if
+
+    if (present(sp_names)) then
+      do m = 1, n_sp
+        sp_idx(m) = 0
+        do k = 1, nmol
+          if (trim(adjustl(m_name(k))) == trim(adjustl(sp_names(m)))) then
+            sp_idx(m) = k
+            exit
+          end if
+        end do
+        if (sp_idx(m) == 0) then
+          print*, 'interp_ce_table: species ', trim(sp_names(m)), ' not found in ', trim(table)
+          error stop 'interp_ce_table: species missing from IC table'
+        end if
+      end do
+    else
+      if (n_sp > nmol) error stop 'Requested more species than the IC table contains'
+      do m = 1, n_sp
+        sp_idx(m) = m
+      end do
     end if
 
     T_eval = min(max(T_in, T_t(1)), T_t(nT))
@@ -73,9 +100,9 @@ module mini_ch_ce_interp
       call Bezier_interp(lPa(:), mua(:), 3, lP_in, mu)
 
       do m = 1, n_sp
-        xa(1) = vmr_t(m,i_p1,1)
-        xa(2) = vmr_t(m,i_p2,1)
-        xa(3) = vmr_t(m,i_p3,1)
+        xa(1) = vmr_t(sp_idx(m),i_p1,1)
+        xa(2) = vmr_t(sp_idx(m),i_p2,1)
+        xa(3) = vmr_t(sp_idx(m),i_p3,1)
         call Bezier_interp(lPa(:), xa(:), 3, lP_in, y_out)
         VMR(m) = 10.0_dp**y_out
       end do
@@ -92,9 +119,9 @@ module mini_ch_ce_interp
       call Bezier_interp(lPa(:), mua(:), 3, lP_in, mu)
 
       do m = 1, n_sp
-        xa(1) = vmr_t(m,i_p1,nT)
-        xa(2) = vmr_t(m,i_p2,nT)
-        xa(3) = vmr_t(m,i_p3,nT)
+        xa(1) = vmr_t(sp_idx(m),i_p1,nT)
+        xa(2) = vmr_t(sp_idx(m),i_p2,nT)
+        xa(3) = vmr_t(sp_idx(m),i_p3,nT)
         call Bezier_interp(lPa(:), xa(:), 3, lP_in, y_out)
         VMR(m) = 10.0_dp**y_out
       end do
@@ -139,17 +166,17 @@ module mini_ch_ce_interp
       call Bezier_interp(lTa(:), mua_out(:), 3, lT_in, mu) ! Result at T_in, P_in
 
       do m = 1, n_sp
-        xa(1) = vmr_t(m,i_p1,i_t1)
-        xa(2) = vmr_t(m,i_p2,i_t1)
-        xa(3) = vmr_t(m,i_p3,i_t1)
+        xa(1) = vmr_t(sp_idx(m),i_p1,i_t1)
+        xa(2) = vmr_t(sp_idx(m),i_p2,i_t1)
+        xa(3) = vmr_t(sp_idx(m),i_p3,i_t1)
         call Bezier_interp(lPa(:), xa(:), 3, lP_in, xa_out(1)) ! Result at T1, P_in
-        xa(1) = vmr_t(m,i_p1,i_t2)
-        xa(2) = vmr_t(m,i_p2,i_t2)
-        xa(3) = vmr_t(m,i_p3,i_t2)
+        xa(1) = vmr_t(sp_idx(m),i_p1,i_t2)
+        xa(2) = vmr_t(sp_idx(m),i_p2,i_t2)
+        xa(3) = vmr_t(sp_idx(m),i_p3,i_t2)
         call Bezier_interp(lPa(:), xa(:), 3, lP_in, xa_out(2)) ! Result at T2, P_in
-        xa(1) = vmr_t(m,i_p1,i_t3)
-        xa(2) = vmr_t(m,i_p2,i_t3)
-        xa(3) = vmr_t(m,i_p3,i_t3)
+        xa(1) = vmr_t(sp_idx(m),i_p1,i_t3)
+        xa(2) = vmr_t(sp_idx(m),i_p2,i_t3)
+        xa(3) = vmr_t(sp_idx(m),i_p3,i_t3)
         call Bezier_interp(lPa(:), xa(:), 3, lP_in, xa_out(3)) ! Result at T3, P_in
         lTa(1) = lT_t(i_t1)
         lTa(2) = lT_t(i_t2)

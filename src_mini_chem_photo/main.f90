@@ -134,14 +134,16 @@ program mini_chem_main
 
   ! Give initial conditions to VMR array
   allocate(VMR(nlay,n_sp), VMR_IC(nlay,n_sp), mu(nlay), VMR0(n_sp))
+
+  ! Read the species list first so the CE table can be matched by name
+  call read_react_list(data_file, sp_file, net_dir, met)
+
   do i = 1, nlay
-    call interp_ce_table(n_sp, Tl(i), pl(i), VMR_IC(i,:), mu(i), IC_file)
+    call interp_ce_table(n_sp, Tl(i), pl(i), VMR_IC(i,:), mu(i), IC_file, g_sp(:)%c)
     !print*, i, pl(i)/1e5_dp, mu(i), VMR_IC(i,:)
   end do
 
   ! Read the reaction and species list
-  call read_react_list(data_file, sp_file, net_dir, met)
-
   ! Save the initial conditions to file
   ! Rescale IC to 1
   do i = 1, nlay
