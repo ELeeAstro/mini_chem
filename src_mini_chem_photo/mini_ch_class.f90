@@ -168,76 +168,112 @@ contains
 
   end subroutine bilinear_log_interp
 
-  subroutine bezier_interp(xi, yi, ni, x, y)
+  ! Choose the PCHIP stencil around the interval containing xv.
+  ! Interval [x(i), x(i+1)] is used with up to one extra node on each side:
+  ! the stencil is x(lo:lo+ns-1) and the interval is node j to node j+1 in it.
+  subroutine pchip_stencil(x, n, xv, lo, ns, j)
     implicit none
 
-    integer, intent(in) :: ni
-    real(dp), dimension(ni), intent(in) :: xi, yi
+    integer, intent(in) :: n
+    real(dp), dimension(n), intent(in) :: x
+    real(dp), intent(in) :: xv
+    integer, intent(out) :: lo, ns, j
+
+    integer :: i, hi
+
+    if (n == 1) then
+      lo = 1
+      ns = 1
+      j = 1
+      return
+    end if
+
+    call locate(x, n, xv, i)
+    i = min(max(i, 1), n - 1)
+    lo = max(i - 1, 1)
+    hi = min(i + 2, n)
+    ns = hi - lo + 1
+    j = i - lo + 1
+
+  end subroutine pchip_stencil
+
+  ! Monotone piecewise cubic Hermite (PCHIP) interpolation on interval
+  ! [xs(j), xs(j+1)] of a stencil from pchip_stencil (Fritsch & Butland 1984
+  ! node slopes, three point one-sided slopes at the table edges; matches
+  ! scipy.interpolate.PchipInterpolator). C1 continuous, no overshoot, and
+  ! reproduces table nodes exactly.
+  pure subroutine pchip_interp(xs, ys, ns, j, x, y)
+    implicit none
+
+    integer, intent(in) :: ns, j
+    real(dp), dimension(ns), intent(in) :: xs, ys
     real(dp), intent(in) :: x
     real(dp), intent(out) :: y
 
-    real(dp) :: dx, dx1, dy, dy1, w, yc, t, wlim, wlim1, denom, denom1
-    real(dp) :: slope_tol, denom_tol
+    integer :: k
+    real(dp), dimension(3) :: h, d
+    real(dp) :: m0, m1, t, t2, t3
 
-    !xc = (xi(1) + xi(2))/2.0_dp ! Control point (no needed here, implicitly included)
-    dx = xi(2) - xi(1)
-    dx1 = xi(3) - xi(2)
-    dy = yi(2) - yi(1)
-    dy1 = yi(3) - yi(2)
-    slope_tol = 10.0_dp * epsilon(1.0_dp) * max(1.0_dp, abs(yi(1)), abs(yi(2)), abs(yi(3)))
-    denom_tol = 10.0_dp * epsilon(1.0_dp)
-
-    if ((x > xi(1)) .and. (x < xi(2))) then
-      ! left hand side interpolation
-      !print*,'left'
-      if (abs(dy) <= slope_tol .or. abs(dy1) <= slope_tol) then
-        t = (x - xi(1))/dx
-        y = (1.0_dp - t) * yi(1) + t * yi(2)
-        return
-      end if
-      w = dx1/(dx + dx1)
-      denom = 1.0_dp - (dy1/dy) * (dx/dx1)
-      denom1 = 1.0_dp - (dy/dy1) * (dx1/dx)
-      if (abs(denom) <= denom_tol .or. abs(denom1) <= denom_tol) then
-        t = (x - xi(1))/dx
-        y = (1.0_dp - t) * yi(1) + t * yi(2)
-        return
-      end if
-      wlim = 1.0_dp + 1.0_dp/denom
-      wlim1 = 1.0_dp/denom1
-      if ((w <= min(wlim,wlim1)) .or. (w >= max(wlim,wlim1))) then
-        w = 1.0_dp
-      end if
-      yc = yi(2) - dx/2.0_dp * (w*dy/dx + (1.0_dp - w)*dy1/dx1)
-      t = (x - xi(1))/dx
-      y = (1.0_dp - t)**2 * yi(1) + 2.0_dp*t*(1.0_dp - t)*yc + t**2*yi(2)
-    else ! (x > xi(2) and x < xi(3)) then
-      ! right hand side interpolation
-      !print*,'right'
-      if (abs(dy) <= slope_tol .or. abs(dy1) <= slope_tol) then
-        t = (x - xi(2))/(dx1)
-        y = (1.0_dp - t) * yi(2) + t * yi(3)
-        return
-      end if
-      w = dx/(dx + dx1)
-      denom = 1.0_dp - (dy1/dy) * (dx/dx1)
-      denom1 = 1.0_dp - (dy/dy1) * (dx1/dx)
-      if (abs(denom) <= denom_tol .or. abs(denom1) <= denom_tol) then
-        t = (x - xi(2))/(dx1)
-        y = (1.0_dp - t) * yi(2) + t * yi(3)
-        return
-      end if
-      wlim = 1.0_dp/denom
-      wlim1 = 1.0_dp + 1.0_dp/denom1
-      if ((w <= min(wlim,wlim1)) .or. (w >= max(wlim,wlim1))) then
-        w = 1.0_dp
-      end if
-      yc = yi(2) + dx1/2.0_dp * (w*dy1/dx1 + (1.0_dp - w)*dy/dx)
-      t = (x - xi(2))/(dx1)
-      y = (1.0_dp - t)**2 * yi(2) + 2.0_dp*t*(1.0_dp - t)*yc + t**2*yi(3)
+    if (ns == 1) then
+      y = ys(1)
+      return
     end if
 
-  end subroutine bezier_interp
+    h(:) = 1.0_dp
+    d(:) = 0.0_dp
+    do k = 1, ns - 1
+      h(k) = xs(k+1) - xs(k)
+      d(k) = (ys(k+1) - ys(k))/h(k)
+    end do
+
+    t = (x - xs(j))/h(j)
+
+    if (ns == 2) then
+      y = ys(1) + t*(ys(2) - ys(1))
+      return
+    end if
+
+    m0 = node_slope(j)
+    m1 = node_slope(j+1)
+
+    t2 = t*t
+    t3 = t2*t
+    y = (2.0_dp*t3 - 3.0_dp*t2 + 1.0_dp)*ys(j) &
+      & + (t3 - 2.0_dp*t2 + t)*h(j)*m0 &
+      & + (-2.0_dp*t3 + 3.0_dp*t2)*ys(j+1) &
+      & + (t3 - t2)*h(j)*m1
+
+  contains
+
+    pure real(dp) function node_slope(k) result(m)
+      integer, intent(in) :: k
+      real(dp) :: w1, w2
+
+      if (k == 1) then
+        m = edge_slope(h(1), h(2), d(1), d(2))
+      else if (k == ns) then
+        m = edge_slope(h(ns-1), h(ns-2), d(ns-1), d(ns-2))
+      else if (d(k-1)*d(k) <= 0.0_dp) then
+        m = 0.0_dp
+      else
+        w1 = 2.0_dp*h(k) + h(k-1)
+        w2 = h(k) + 2.0_dp*h(k-1)
+        m = (w1 + w2)/(w1/d(k-1) + w2/d(k))
+      end if
+    end function node_slope
+
+    pure real(dp) function edge_slope(h0, h1, d0, d1) result(m)
+      real(dp), intent(in) :: h0, h1, d0, d1
+
+      m = ((2.0_dp*h0 + h1)*d0 - h0*d1)/(h0 + h1)
+      if (m*d0 <= 0.0_dp) then
+        m = 0.0_dp
+      else if ((d0*d1 <= 0.0_dp) .and. (abs(m) > abs(3.0_dp*d0))) then
+        m = 3.0_dp*d0
+      end if
+    end function edge_slope
+
+  end subroutine pchip_interp
 
   pure function trapz(x, y) result(r)
     !! Calculates the integral of an array y with respect to x using the trapezoid

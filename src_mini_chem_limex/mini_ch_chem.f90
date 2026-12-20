@@ -14,11 +14,11 @@ contains
 
     real(dp), intent(in) :: T, P, nd_atm
 
-    integer :: i, iT1, iT2, iT3, iP1, iP2, iP3
+    integer :: i, k, iP_lo, iP_hi, nPs, jP, iT_lo, iT_hi, nTs, jT
     real(dp) :: k0, kinf
     real(dp) :: lT, lP, T_tab, P_tab
     real(dp) :: kf
-    real(dp), dimension(3) :: lPa, lTa, lkf, lkfa
+    real(dp), dimension(4) :: lkfa
 
     !! Calculate the forward and backward, and then net reaction rates for each reaction
     do i = 1, n_reac
@@ -43,88 +43,18 @@ contains
         lT = log10(T_tab)
         lP = log10(P_tab)
 
-        ! Interpolate using Bezier interpolation to find net reaction forward rate
-        ! from the tables
+        ! Interpolate log10 of the net reaction forward rate from the table with
+        ! monotone PCHIP: along log P at each T node of the stencil, then along log T
+        call pchip_stencil(re(i)%lP(:), re(i)%nP, lP, iP_lo, nPs, jP)
+        call pchip_stencil(re(i)%lT(:), re(i)%nT, lT, iT_lo, nTs, jT)
+        iP_hi = iP_lo + nPs - 1
+        iT_hi = iT_lo + nTs - 1
 
-        ! Find pressure index triplet
-        call locate(re(i)%P(:), re(i)%nP, P_tab, iP2)
-        iP1 = iP2 - 1
-        iP3 = iP2 + 1
-
-        if (iP1 <= 0) then
-          iP1 = 1
-          iP2 = 2
-          iP3 = 3
-        else if (iP3 > re(i)%nP) then
-          iP1 = re(i)%nP - 2
-          iP2 = re(i)%nP - 1
-          iP3 = re(i)%nP
-        end if
-
-        lPa(1) = re(i)%lP(iP1)
-        lPa(2) = re(i)%lP(iP2)
-        lPa(3) = re(i)%lP(iP3)
-
-        ! Check if input temperature is within table range
-        if (T_tab <= re(i)%T(1)) then
-
-          ! Perform Bezier interpolation at minimum table temperature
-          lkf(1) = re(i)%lkf(1,iP1)
-          lkf(2) = re(i)%lkf(1,iP2)
-          lkf(3) = re(i)%lkf(1,iP3)
-          call Bezier_interp(lPa(:), lkf(:), 3, lP, kf)
-          kf = 10.0_dp**kf
-
-        else if (T_tab >= re(i)%T(re(i)%nT)) then
-
-          ! Perform Bezier interpolation at maximum table temperature
-          lkf(1) = re(i)%lkf(re(i)%nT,iP1)
-          lkf(2) = re(i)%lkf(re(i)%nT,iP2)
-          lkf(3) = re(i)%lkf(re(i)%nT,iP3)
-          call Bezier_interp(lPa(:), lkf(:), 3, lP, kf)
-          kf = 10.0_dp**kf
-
-        else
-
-          ! Pressure and temperature is within table grid
-          ! Perform 2D Bezier interpolation by performing interpolation 4 times
-
-          ! Find temperature index triplet
-          call locate(re(i)%T(:), re(i)%nT, T_tab, iT2)
-          iT1 = iT2 - 1
-          iT3 = iT2 + 1
-
-          if (iT1 < 1) then
-            iT1 = 1
-            iT2 = 2
-            iT3 = 3
-          else if (iT3 > re(i)%nT) then
-            iT1 = re(i)%nT - 2
-            iT2 = re(i)%nT - 1
-            iT3 = re(i)%nT
-          end if
-
-          lkf(1) = re(i)%lkf(iT1,iP1)
-          lkf(2) = re(i)%lkf(iT1,iP2)
-          lkf(3) = re(i)%lkf(iT1,iP3)
-          call Bezier_interp(lPa(:), lkf(:), 3, lP, lkfa(1)) ! Result at T1, P_in
-          lkf(1) = re(i)%lkf(iT2,iP1)
-          lkf(2) = re(i)%lkf(iT2,iP2)
-          lkf(3) = re(i)%lkf(iT2,iP3)
-          call Bezier_interp(lPa(:), lkf(:), 3, lP, lkfa(2)) ! Result at T2, P_in
-          lkf(1) = re(i)%lkf(iT3,iP1)
-          lkf(2) = re(i)%lkf(iT3,iP2)
-          lkf(3) = re(i)%lkf(iT3,iP3)
-          call Bezier_interp(lPa(:), lkf(:), 3, lP, lkfa(3)) ! Result at T3, P_in
-          lTa(1) = re(i)%lT(iT1)
-          lTa(2) = re(i)%lT(iT2)
-          lTa(3) = re(i)%lT(iT3)
-          call Bezier_interp(lTa(:), lkfa(:), 3, lT, kf) ! Result at T, P
-          kf = 10.0_dp**kf
-
-          ! print*, i, kf
-
-        end if
+        do k = 1, nTs
+          call pchip_interp(re(i)%lP(iP_lo:iP_hi), re(i)%lkf(iT_lo+k-1,iP_lo:iP_hi), nPs, jP, lP, lkfa(k))
+        end do
+        call pchip_interp(re(i)%lT(iT_lo:iT_hi), lkfa(1:nTs), nTs, jT, lT, kf)
+        kf = 10.0_dp**kf
        
         re_f(i) = kf
 

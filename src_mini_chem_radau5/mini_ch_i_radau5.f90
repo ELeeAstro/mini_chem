@@ -62,7 +62,8 @@ contains
     idid = 0
 
     ! Real work array
-    lrwork = n_sp*(n_sp*3 + 12 + 8) + 4*12 + 20
+    ! Full Jacobian, no mass matrix: LWORK = 4*N*N + 12*N + 20 (see radau5.f)
+    lrwork = 4*n_sp*n_sp + 12*n_sp + 20
     allocate(rwork(lrwork))
     rwork(:) = 0.0_dp
 
@@ -77,7 +78,8 @@ contains
     rwork(9) = 0.0_dp !
 
     ! Integer work array
-    liwork = 2*n_sp + 12 + 20
+    ! LIWORK = 3*N + 20 (see radau5.f)
+    liwork = 3*n_sp + 20
     allocate(iwork(liwork))
     iwork(:) = 0
 
@@ -139,6 +141,11 @@ contains
       !if (con .eqv. .True.) then
       !  exit
       !end if
+
+      if (idid < 0) then
+        print*, 'mini_ch_radau5: RADAU5 failed, idid = ', idid
+        exit
+      end if
 
       ncall = ncall + 1
 

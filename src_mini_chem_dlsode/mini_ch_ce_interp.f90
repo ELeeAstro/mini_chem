@@ -16,7 +16,7 @@ module mini_ch_ce_interp
   real(dp), allocatable, dimension(:,:,:) :: vmr_t
 
   public :: interp_ce_table
-  private :: first_call, read_ce_table, Bezier_interp, locate
+  private :: first_call, read_ce_table, pchip_stencil, pchip_interp, locate
 
   contains
 
@@ -36,9 +36,9 @@ module mini_ch_ce_interp
     integer :: k
     integer, dimension(n_sp) :: sp_idx
 
-    integer :: m, i_p1, i_p2, i_p3, i_t1, i_t2, i_t3
+    integer :: m, ip_lo, ip_hi, nPs, jP, it_lo, it_hi, nTs, jT
     real(dp) :: lP_in, lT_in, y_out, T_eval, P_eval
-    real(dp), dimension(3) :: lTa, lPa, mua, xa, xa_out, mua_out
+    real(dp), dimension(4) :: mua, xa
 
     if (first_call .or. trim(table) /= trim(loaded_table)) then
       if (allocated(m_name)) then
@@ -78,121 +78,25 @@ module mini_ch_ce_interp
     lP_in = log10(P_eval)
     lT_in = log10(T_eval)
 
-    ! Find upper and lower T and P triplet indexes
-    call locate(P_t, nP, P_eval, i_p2)
-    i_p1 = i_p2 - 1
-    i_p3 = i_p2 + 1
+    ! Monotone PCHIP interpolation: along log P at each T node of the stencil,
+    ! then along log T
+    call pchip_stencil(lP_t, nP, lP_in, ip_lo, nPs, jP)
+    call pchip_stencil(lT_t, nT, lT_in, it_lo, nTs, jT)
+    ip_hi = ip_lo + nPs - 1
+    it_hi = it_lo + nTs - 1
 
-    if (i_p1 <= 0) then
-      i_p1 = 1
-      i_p2 = 2
-      i_p3 = 3
-    else if (i_p3 > nP) then
-      i_p1 = nP - 2
-      i_p2 = nP - 1
-      i_p3 = nP
-    end if
+    do k = 1, nTs
+      call pchip_interp(lP_t(ip_lo:ip_hi), mu_t(ip_lo:ip_hi,it_lo+k-1), nPs, jP, lP_in, mua(k))
+    end do
+    call pchip_interp(lT_t(it_lo:it_hi), mua(1:nTs), nTs, jT, lT_in, mu)
 
-    ! Check if input temperature is within table range
-    if (T_eval <= T_t(1)) then
-
-      ! Perform Bezier interpolation at minimum table temperature
-      lPa(1) = lP_t(i_p1)
-      lPa(2) = lP_t(i_p2)
-      lPa(3) = lP_t(i_p3)
-      mua(1) = mu_t(i_p1,1)
-      mua(2) = mu_t(i_p2,1)
-      mua(3) = mu_t(i_p3,1)
-      call Bezier_interp(lPa(:), mua(:), 3, lP_in, mu)
-
-      do m = 1, n_sp
-        xa(1) = vmr_t(sp_idx(m),i_p1,1)
-        xa(2) = vmr_t(sp_idx(m),i_p2,1)
-        xa(3) = vmr_t(sp_idx(m),i_p3,1)
-        call Bezier_interp(lPa(:), xa(:), 3, lP_in, y_out)
-        VMR(m) = 10.0_dp**y_out
+    do m = 1, n_sp
+      do k = 1, nTs
+        call pchip_interp(lP_t(ip_lo:ip_hi), vmr_t(sp_idx(m),ip_lo:ip_hi,it_lo+k-1), nPs, jP, lP_in, xa(k))
       end do
-
-    else if (T_eval >= T_t(nT)) then
-
-      ! Perform Bezier interpolation at maximum table temperature
-      lPa(1) = lP_t(i_p1)
-      lPa(2) = lP_t(i_p2)
-      lPa(3) = lP_t(i_p3)
-      mua(1) = mu_t(i_p1,nT)
-      mua(2) = mu_t(i_p2,nT)
-      mua(3) = mu_t(i_p3,nT)
-      call Bezier_interp(lPa(:), mua(:), 3, lP_in, mu)
-
-      do m = 1, n_sp
-        xa(1) = vmr_t(sp_idx(m),i_p1,nT)
-        xa(2) = vmr_t(sp_idx(m),i_p2,nT)
-        xa(3) = vmr_t(sp_idx(m),i_p3,nT)
-        call Bezier_interp(lPa(:), xa(:), 3, lP_in, y_out)
-        VMR(m) = 10.0_dp**y_out
-      end do
-
-    else
-
-      ! Perform 2D Bezier interpolation by performing interpolation 4 times
-
-      ! Find temperature index triplet
-      call locate(T_t, nT, T_eval, i_t2)
-      i_t1 = i_t2 - 1
-      i_t3 = i_t2 + 1
-
-      if (i_t1 < 1) then
-        i_t1 = 1
-        i_t2 = 2
-        i_t3 = 3
-      else if (i_t3 > nT) then
-        i_t1 = nT - 2
-        i_t2 = nT - 1
-        i_t3 = nT
-      end if
-
-      lPa(1) = lP_t(i_p1)
-      lPa(2) = lP_t(i_p2)
-      lPa(3) = lP_t(i_p3)
-
-      mua(1) = mu_t(i_p1,i_t1)
-      mua(2) = mu_t(i_p2,i_t1)
-      mua(3) = mu_t(i_p3,i_t1)
-      call Bezier_interp(lPa(:), mua(:), 3, lP_in, mua_out(1)) ! Result at T1, P_in
-      mua(1) = mu_t(i_p1,i_t2)
-      mua(2) = mu_t(i_p2,i_t2)
-      mua(3) = mu_t(i_p3,i_t2)
-      call Bezier_interp(lPa(:), mua(:), 3, lP_in, mua_out(2)) ! Result at T2, P_in
-      mua(1) = mu_t(i_p1,i_t3)
-      mua(2) = mu_t(i_p2,i_t3)
-      mua(3) = mu_t(i_p3,i_t3)
-      call Bezier_interp(lPa(:), mua(:), 3, lP_in, mua_out(3)) ! Result at T3, P_in
-      lTa(1) = lT_t(i_t1)
-      lTa(2) = lT_t(i_t2)
-      lTa(3) = lT_t(i_t3)
-      call Bezier_interp(lTa(:), mua_out(:), 3, lT_in, mu) ! Result at T_in, P_in
-
-      do m = 1, n_sp
-        xa(1) = vmr_t(sp_idx(m),i_p1,i_t1)
-        xa(2) = vmr_t(sp_idx(m),i_p2,i_t1)
-        xa(3) = vmr_t(sp_idx(m),i_p3,i_t1)
-        call Bezier_interp(lPa(:), xa(:), 3, lP_in, xa_out(1)) ! Result at T1, P_in
-        xa(1) = vmr_t(sp_idx(m),i_p1,i_t2)
-        xa(2) = vmr_t(sp_idx(m),i_p2,i_t2)
-        xa(3) = vmr_t(sp_idx(m),i_p3,i_t2)
-        call Bezier_interp(lPa(:), xa(:), 3, lP_in, xa_out(2)) ! Result at T2, P_in
-        xa(1) = vmr_t(sp_idx(m),i_p1,i_t3)
-        xa(2) = vmr_t(sp_idx(m),i_p2,i_t3)
-        xa(3) = vmr_t(sp_idx(m),i_p3,i_t3)
-        call Bezier_interp(lPa(:), xa(:), 3, lP_in, xa_out(3)) ! Result at T3, P_in
-        lTa(1) = lT_t(i_t1)
-        lTa(2) = lT_t(i_t2)
-        lTa(3) = lT_t(i_t3)
-        call Bezier_interp(lTa(:), xa_out(:), 3, lT_in, y_out) ! Result at T_in, P_in
-        VMR(m) = 10.0_dp**y_out
-      end do
-
-    end if
+      call pchip_interp(lT_t(it_lo:it_hi), xa(1:nTs), nTs, jT, lT_in, y_out)
+      VMR(m) = 10.0_dp**y_out
+    end do
 
   end subroutine interp_ce_table
 
@@ -237,88 +141,112 @@ module mini_ch_ce_interp
 
   end subroutine read_ce_table
 
-  
-  ! Perform Bezier interpolation
-  subroutine Bezier_interp(xi, yi, ni, x, y)
+  ! Choose the PCHIP stencil around the interval containing xv.
+  ! Interval [x(i), x(i+1)] is used with up to one extra node on each side:
+  ! the stencil is x(lo:lo+ns-1) and the interval is node j to node j+1 in it.
+  subroutine pchip_stencil(x, n, xv, lo, ns, j)
     implicit none
 
-    integer, intent(in) :: ni
-    real(dp), dimension(ni), intent(in) :: xi, yi
+    integer, intent(in) :: n
+    real(dp), dimension(n), intent(in) :: x
+    real(dp), intent(in) :: xv
+    integer, intent(out) :: lo, ns, j
+
+    integer :: i, hi
+
+    if (n == 1) then
+      lo = 1
+      ns = 1
+      j = 1
+      return
+    end if
+
+    call locate(x, n, xv, i)
+    i = min(max(i, 1), n - 1)
+    lo = max(i - 1, 1)
+    hi = min(i + 2, n)
+    ns = hi - lo + 1
+    j = i - lo + 1
+
+  end subroutine pchip_stencil
+
+  ! Monotone piecewise cubic Hermite (PCHIP) interpolation on interval
+  ! [xs(j), xs(j+1)] of a stencil from pchip_stencil (Fritsch & Butland 1984
+  ! node slopes, three point one-sided slopes at the table edges; matches
+  ! scipy.interpolate.PchipInterpolator). C1 continuous, no overshoot, and
+  ! reproduces table nodes exactly.
+  pure subroutine pchip_interp(xs, ys, ns, j, x, y)
+    implicit none
+
+    integer, intent(in) :: ns, j
+    real(dp), dimension(ns), intent(in) :: xs, ys
     real(dp), intent(in) :: x
     real(dp), intent(out) :: y
 
-    real(dp) :: dx, dx1, dy, dy1, wh, yc, t, wlim, wlim1, denom, denom1
-    real(dp) :: slope_tol, denom_tol
-    integer :: i
+    integer :: k
+    real(dp), dimension(3) :: h, d
+    real(dp) :: m0, m1, t, t2, t3
 
-    ! Return table nodes exactly, including the low-pressure boundary. The old
-    ! strict interval test sent x==xi(1) through the right-hand segment.
-    do i=1,ni
-      if (abs(x-xi(i)) <= 8.0_dp*epsilon(1.0_dp)*max(1.0_dp,abs(xi(i)))) then
-        y=yi(i)
-        return
-      end if
-    end do
-
-    !xc = (xi(1) + xi(2))/2.0_dp ! Control point (no needed here, implicitly included)
-    dx = xi(2) - xi(1)
-    dx1 = xi(3) - xi(2)
-    dy = yi(2) - yi(1)
-    dy1 = yi(3) - yi(2)
-    slope_tol = 10.0_dp * epsilon(1.0_dp) * max(1.0_dp, abs(yi(1)), abs(yi(2)), abs(yi(3)))
-    denom_tol = 10.0_dp * epsilon(1.0_dp)
-
-    if (x < xi(2)) then
-      ! left hand side interpolation
-      !print*,'left'
-      if (abs(dy) <= slope_tol .or. abs(dy1) <= slope_tol) then
-        t = (x - xi(1))/dx
-        y = (1.0_dp - t) * yi(1) + t * yi(2)
-        return
-      end if
-      wh = dx1/(dx + dx1)
-      denom = 1.0_dp - (dy1/dy) * (dx/dx1)
-      denom1 = 1.0_dp - (dy/dy1) * (dx1/dx)
-      if (abs(denom) <= denom_tol .or. abs(denom1) <= denom_tol) then
-        t = (x - xi(1))/dx
-        y = (1.0_dp - t) * yi(1) + t * yi(2)
-        return
-      end if
-      wlim = 1.0_dp + 1.0_dp/denom
-      wlim1 = 1.0_dp/denom1
-      if ((wh <= min(wlim,wlim1)) .or. (wh >= max(wlim,wlim1))) then
-        wh = 1.0_dp
-      end if
-      yc = yi(2) - dx/2.0_dp * (wh*dy/dx + (1.0_dp - wh)*dy1/dx1)
-      t = (x - xi(1))/dx
-      y = (1.0_dp - t)**2 * yi(1) + 2.0_dp*t*(1.0_dp - t)*yc + t**2*yi(2)
-    else ! (x > xi(2) and x < xi(3)) then
-      ! right hand side interpolation
-      !print*,'right'
-      if (abs(dy) <= slope_tol .or. abs(dy1) <= slope_tol) then
-        t = (x - xi(2))/(dx1)
-        y = (1.0_dp - t) * yi(2) + t * yi(3)
-        return
-      end if
-      wh = dx/(dx + dx1)
-      denom = 1.0_dp - (dy1/dy) * (dx/dx1)
-      denom1 = 1.0_dp - (dy/dy1) * (dx1/dx)
-      if (abs(denom) <= denom_tol .or. abs(denom1) <= denom_tol) then
-        t = (x - xi(2))/(dx1)
-        y = (1.0_dp - t) * yi(2) + t * yi(3)
-        return
-      end if
-      wlim = 1.0_dp/denom
-      wlim1 = 1.0_dp + 1.0_dp/denom1
-      if ((wh <= min(wlim,wlim1)) .or. (wh >= max(wlim,wlim1))) then
-        wh = 1.0_dp
-      end if
-      yc = yi(2) + dx1/2.0_dp * (wh*dy1/dx1 + (1.0_dp - wh)*dy/dx)
-      t = (x - xi(2))/(dx1)
-      y = (1.0_dp - t)**2 * yi(2) + 2.0_dp*t*(1.0_dp - t)*yc + t**2*yi(3)
+    if (ns == 1) then
+      y = ys(1)
+      return
     end if
 
-  end subroutine Bezier_interp
+    h(:) = 1.0_dp
+    d(:) = 0.0_dp
+    do k = 1, ns - 1
+      h(k) = xs(k+1) - xs(k)
+      d(k) = (ys(k+1) - ys(k))/h(k)
+    end do
+
+    t = (x - xs(j))/h(j)
+
+    if (ns == 2) then
+      y = ys(1) + t*(ys(2) - ys(1))
+      return
+    end if
+
+    m0 = node_slope(j)
+    m1 = node_slope(j+1)
+
+    t2 = t*t
+    t3 = t2*t
+    y = (2.0_dp*t3 - 3.0_dp*t2 + 1.0_dp)*ys(j) &
+      & + (t3 - 2.0_dp*t2 + t)*h(j)*m0 &
+      & + (-2.0_dp*t3 + 3.0_dp*t2)*ys(j+1) &
+      & + (t3 - t2)*h(j)*m1
+
+  contains
+
+    pure real(dp) function node_slope(k) result(m)
+      integer, intent(in) :: k
+      real(dp) :: w1, w2
+
+      if (k == 1) then
+        m = edge_slope(h(1), h(2), d(1), d(2))
+      else if (k == ns) then
+        m = edge_slope(h(ns-1), h(ns-2), d(ns-1), d(ns-2))
+      else if (d(k-1)*d(k) <= 0.0_dp) then
+        m = 0.0_dp
+      else
+        w1 = 2.0_dp*h(k) + h(k-1)
+        w2 = h(k) + 2.0_dp*h(k-1)
+        m = (w1 + w2)/(w1/d(k-1) + w2/d(k))
+      end if
+    end function node_slope
+
+    pure real(dp) function edge_slope(h0, h1, d0, d1) result(m)
+      real(dp), intent(in) :: h0, h1, d0, d1
+
+      m = ((2.0_dp*h0 + h1)*d0 - h0*d1)/(h0 + h1)
+      if (m*d0 <= 0.0_dp) then
+        m = 0.0_dp
+      else if ((d0*d1 <= 0.0_dp) .and. (abs(m) > abs(3.0_dp*d0))) then
+        m = 3.0_dp*d0
+      end if
+    end function edge_slope
+
+  end subroutine pchip_interp
 
 
   subroutine locate(arr, n, var, idx)
