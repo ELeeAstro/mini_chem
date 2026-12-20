@@ -132,7 +132,7 @@ program mini_chem_main
   end do
   close(u)
 
-  ! Give initial conditions to VMR array
+  !! Give initial conditions to VMR array
   allocate(VMR(nlay,n_sp), VMR_IC(nlay,n_sp), mu(nlay), VMR0(n_sp))
 
   ! Read the species list first so the CE table can be matched by name

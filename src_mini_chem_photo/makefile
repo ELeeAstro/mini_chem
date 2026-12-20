@@ -4,30 +4,29 @@
 F90 = gfortran
 F90LINKER = $(F90)
 
-# Default flags for release build
-FFLAGS = -O3 -pipe
+# Default build type is release
+FFLAGS = -O3 -pipe #Default release flags
 
-# Debugging flags for debugging purposes
+# Debugging flags
 DEBUG_FLAGS = -Og -g -pipe -Wall -Wextra -fbacktrace -fcheck=all -ffpe-trap=invalid,zero,overflow
 
-# Include directories and libraries (if any)
-INCLUDES =
-LFLAGS = $(FFLAGS)
-LIBS =
+# Source files (mix of .f and .f90 files)
+SRCS_F90 = \
+    vert_diff_exp_mod.f90 \
+    vert_diff_imp_mod.f90 \
+    mini_ch_precision.f90 \
+    mini_ch_class.f90 \
+    mini_ch_ce_interp.f90 \
+    mini_ch_init.f90 \
+    mini_ch_chem.f90 \
+    mini_ch_actinic_flux.f90 \
+    mini_ch_i_dlsode_photo.f90 \
+    main.f90
 
-# Source files
-OBJECTS = \
-    dlsode.o \
-    vert_diff_exp_mod.o \
-    vert_diff_imp_mod.o \
-    mini_ch_precision.o \
-    mini_ch_class.o \
-    mini_ch_ce_interp.o \
-    mini_ch_init.o \
-    mini_ch_chem.o \
-    mini_ch_actinic_flux.o \
-    mini_ch_i_dlsode_photo.o \
-    main.o
+SRCS_F = dlsode.f
+
+# Object files
+OBJECTS = $(SRCS_F90:.f90=.o) $(SRCS_F:.f=.o)
 
 # Executable
 EXECS = ../mini_chem_dlsode_photo
@@ -36,7 +35,7 @@ EXECS = ../mini_chem_dlsode_photo
 # Phony targets
 .PHONY: all clean debug release
 
-# Default target (release build by default)
+# Default target (release by default)
 all: $(EXECS)
 
 # Debug build (overrides FFLAGS with debug flags)
@@ -48,16 +47,16 @@ release: clean all
 
 # Linking the executable
 $(EXECS): $(OBJECTS)
-	$(F90LINKER) $(LFLAGS) $(OBJECTS) -o $(EXECS)
+	$(F90LINKER) $(FFLAGS) $(OBJECTS) -o $(EXECS)
 
 # Pattern rule for compiling Fortran 90 files
 %.o: %.f90
-	$(F90) $(FFLAGS) $(DEFS) -c $<
+	$(F90) $(FFLAGS) -c $<
 
 # Pattern rule for compiling Fortran 77 (.f) files
 %.o: %.f
-	$(F90) $(FFLAGS) $(DEFS) -c $<
+	$(F90) $(FFLAGS) -c $<
 
-# Clean target (removes object files, module files, and executable)
+# Clean target
 clean:
 	rm -f *.o *.mod *~ *__genmod.f90 $(EXECS)

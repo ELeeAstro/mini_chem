@@ -4,34 +4,32 @@ module vert_diff_imp_mod
 
   integer, parameter :: dp = REAL64
 
-  ! -------- Numerics / constants --------
+  ! Numerics and constants
   real(dp), parameter :: qmin   = 1.0e-99_dp
   real(dp), parameter :: eps    = 1.0e-300_dp
   real(dp), parameter :: R_gas  = 8.31446261815324e7_dp   ! erg/mol/K
 
-  ! -------- Manual theta only --------
-  ! THETA = 0.5_dp -> Crank–Nicolson (A-stable, may ring if very stiff)
-  ! THETA = 1.0_dp -> Backward Euler (L-stable)
+  ! Time centring: 0.5 = Crank-Nicolson, 1.0 = backward Euler
   real(dp), parameter :: THETA  = 0.5_dp
 
+  private
   public  :: vert_diff_imp
-  private :: harm_mean, tridiag_factor, tridiag_solve_fact
 
 contains
 
   subroutine vert_diff_imp(nlay, nlev, t_end, mu, grav_in, Tl, pl_in, pe_in, Kzz, nq, q, q0)
     implicit none
-    ! ---- Inputs ----
+    ! Input
     integer, intent(in) :: nlay, nlev, nq
     real(dp), intent(in) :: t_end, grav_in
     real(dp), intent(in) :: Tl(nlay), pl_in(nlay), Kzz(nlay), mu(nlay)
     real(dp), intent(in) :: pe_in(nlev)
     real(dp), intent(in) :: q0(nq)                ! Dirichlet value at bottom face (per tracer)
 
-    ! ---- InOut ----
+    ! Input/Output
     real(dp), intent(inout) :: q(nlay,nq)         ! cell-centred tracer(s)
 
-    ! ---- Geometry/state (invariants across tracers) ----
+    ! Grid and state, same for all tracers
     real(dp) :: pl(nlay), pe(nlev)
     real(dp) :: alte(nlev), altm(nlay)
     real(dp) :: dz(nlay), dzm(nlay-1)
@@ -39,23 +37,21 @@ contains
     real(dp) :: Df(nlay+1), wcell(nlay)           ! face conductance and cell weight 1/(rho*dz)
     real(dp) :: inv_dt
 
-    ! ---- Tridiagonal system (invariants across tracers) ----
+    ! Tridiagonal system, same for all tracers
     real(dp) :: a(nlay), b(nlay), c(nlay)
     real(dp) :: bp(nlay), cp(nlay)                ! factored diagonal & upper ratios
 
-    ! ---- Per-tracer work ----
+    ! Work array for each tracer
     real(dp) :: rhs(nlay)
 
-    ! ---- Scalars ----
+    ! Scalars
     integer  :: k, n
     real(dp) :: grav, Te, mue
 
-    ! =========================
-    ! Units + hydrostatic grid
-    ! =========================
-    pl   = 10.0_dp * pl_in                ! Pa -> dyne/cm^2
+    !! Units and hydrostatic grid
+    pl   = 10.0_dp * pl_in                ! Pa -> dyne cm-2
     pe   = 10.0_dp * pe_in
-    grav = 100.0_dp * grav_in             ! m/s^2 -> cm/s^2
+    grav = 100.0_dp * grav_in             ! m s-2 -> cm s-2
 
     alte(nlev) = 0.0_dp
     do k = nlev-1, 1, -1
@@ -69,7 +65,7 @@ contains
       dzm(k) = altm(k) - altm(k+1)
     end do
 
-    ! Densities (centres/faces)
+    ! Densities at centres and faces
     rho  = pl / ((R_gas/mu) * Tl)
     rho_e(1) = pe(1) / ((R_gas/mu(1)) * Tl(1))
     do k = 2, nlay
@@ -79,30 +75,28 @@ contains
     end do
     rho_e(nlev) = pe(nlev) / ((R_gas/mu(nlay)) * Tl(nlay))
 
-    ! Eddy K on faces (harmonic mean is robust across jumps)
+    ! Kzz at faces, harmonic mean
     K_e(1) = Kzz(1)
     do k = 2, nlay
       K_e(k) = harm_mean(Kzz(k-1), Kzz(k))
     end do
     K_e(nlev) = Kzz(nlay)
 
-    ! Face conductances Df(face) = (rho*K)_face / Δz_mid
+    ! Face conductance, Df = (rho*K)_face/dz_mid
     Df(1) = 0.0_dp                                 ! top Neumann (zero flux)
     do k = 2, nlay
       Df(k) = rho_e(k) * K_e(k) / (dzm(k-1) + eps) ! interior faces
     end do
-    Df(nlay+1) = rho_e(nlev) * K_e(nlev) / (0.5_dp*dz(nlay) + eps) ! bottom face
+    Df(nlay+1) = rho_e(nlev) * K_e(nlev) / (0.5_dp*dz(nlay) + eps) ! bottom Dirichlet face
 
-    ! Cell weight wcell = 1/(rho*Δz)
+    ! Cell weight, wcell = 1/(rho*dz)
     do k = 1, nlay
       wcell(k) = 1.0_dp / (rho(k)*dz(k) + eps)
     end do
 
     inv_dt = 1.0_dp / max(t_end, 1.0e-300_dp)
 
-    ! =========================
-    ! Assemble matrix once
-    ! =========================
+    !! Assemble matrix
     ! Top row
     a(1) = 0.0_dp
     c(1) = - THETA * wcell(1) * Df(2)
@@ -115,23 +109,18 @@ contains
       b(k) =   inv_dt - (a(k) + c(k))
     end do
 
-    ! Bottom row: include bottom face on diagonal; no 'c' term (face uses q0)
+    ! Bottom row, bottom face on the diagonal, q0 on the right hand side
     a(nlay) = - THETA * wcell(nlay) * Df(nlay)
     c(nlay) = 0.0_dp
     b(nlay) =   inv_dt - a(nlay) + THETA * wcell(nlay) * Df(nlay+1)
 
-    ! =========================
-    ! Factor matrix once
-    ! =========================
+    !! Factor matrix
     call tridiag_factor(a, b, c, bp, cp)
 
-    ! =========================
-    ! Solve for each tracer
-    ! =========================
-    ! You can parallelize across n (independent RHS):
-    ! !$omp parallel do default(none) shared(nq,nlay,q,q0,Df,wcell,inv_dt,a,bp,cp) private(n,k,rhs)
+    !! Solve for each tracer
+    ! !$omp parallel do default(none) shared(nq,nlay,q,q0,Df,wcell,inv_dt,THETA,bp,cp) private(n,k,rhs)
     do n = 1, nq
-      ! ---- Assemble RHS (depends on tracer q(:,n) and boundary q0(n)) ----
+      ! Right hand side
       rhs(1) = inv_dt*q(1,n) - (1.0_dp - THETA)*wcell(1) * ( &
                  -Df(2) * ( q(2,n) - q(1,n) ) )
 
@@ -144,10 +133,10 @@ contains
                      -Df(nlay+1)*( q0(n)     - q(nlay,n) ) + Df(nlay)*( q(nlay,n) - q(nlay-1,n) ) ) &
                    + THETA * wcell(nlay) * Df(nlay+1) * q0(n)
 
-      ! ---- Solve with precomputed factors ----
+      ! Solve
       call tridiag_solve_fact(a, bp, cp, rhs, q(:,n))
 
-      ! ---- Positivity floor ----
+      ! Positivity floor
       do k = 1, nlay
         if (q(k,n) < qmin) q(k,n) = qmin
       end do
@@ -155,11 +144,7 @@ contains
     ! !$omp end parallel do
   end subroutine vert_diff_imp
 
-
-  !==========================
-  ! Tridiagonal factor & solve
-  !==========================
-  ! Factorization stage (once): compute modified diagonal bp and upper ratio cp
+  !! Tridiagonal factorisation, modified diagonal bp and upper ratio cp
   subroutine tridiag_factor(a, b, c, bp, cp)
     implicit none
     real(dp), intent(in)  :: a(:), b(:), c(:)
@@ -184,16 +169,15 @@ contains
     end do
   end subroutine tridiag_factor
 
-  ! Solve stage (many RHS): uses precomputed bp, cp and original 'a' for forward sweep
+  !! Tridiagonal solve with the factors bp and cp
   subroutine tridiag_solve_fact(a, bp, cp, d, x)
     implicit none
     real(dp), intent(in)  :: a(:), bp(:), cp(:), d(:)
     real(dp), intent(out) :: x(:)
     integer :: n, i
-    real(dp) :: y
 
     n = size(bp)
-    ! Forward substitution into x(:) to save a temp
+    ! Forward substitution
     x(1) = d(1) / bp(1)
     do i = 2, n
       x(i) = ( d(i) - a(i) * x(i-1) ) / bp(i)
@@ -203,7 +187,6 @@ contains
       x(i) = x(i) - cp(i) * x(i+1)
     end do
   end subroutine tridiag_solve_fact
-
 
   pure elemental real(dp) function harm_mean(a, b) result(hm)
     real(dp), intent(in) :: a, b

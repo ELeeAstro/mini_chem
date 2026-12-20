@@ -19,6 +19,9 @@ module mini_ch_class
     integer :: nT, nP, nkf
     real(dp), allocatable, dimension(:) :: T, P, lT, lP
     real(dp), allocatable, dimension(:,:) :: kf, lkf
+
+    integer :: br_idx
+
   end type reaction
 
   type species
@@ -26,10 +29,17 @@ module mini_ch_class
     character(len=20) :: c
     real(dp) :: mw, nd
     real(dp), allocatable, dimension(:) :: a_l, a_h
+
+    real(dp) :: thresh
+    real(dp), allocatable, dimension(:) :: ph_xsec, Ray_xsec
+
   end type species
 
+  real(dp), parameter :: pi = 4.0_dp*atan(1.0_dp)
   real(dp), parameter :: kb = 1.380649e-16_dp     ! Boltzmann constant [erg K-1]
   real(dp), parameter :: R = 8.31446261815324e7_dp ! Gas constant [erg mol-1 K-1]
+  real(dp), parameter :: c_s = 2.99792458e10_dp
+  real(dp), parameter :: h_p = 6.62607015e-27_dp
   real(dp), parameter :: P0 = 1.0e6_dp             ! Standard-state pressure, 1 bar [dyne cm-2]
 
   real(dp), parameter :: f_con = 0.001_dp
@@ -55,8 +65,7 @@ contains
     real(dp),intent(in) ::  var
     integer :: jl, jm, ju
 
-    ! Search an array using bi-section (numerical methods)
-    ! Then return array index that is lower than var in arr
+    !! Bisection search, index of the element below var (Numerical Recipes)
 
     jl = 0
     ju = n+1
@@ -112,9 +121,7 @@ contains
 
   end subroutine bilinear_log_interp
 
-  ! Choose the PCHIP stencil around the interval containing xv.
-  ! Interval [x(i), x(i+1)] is used with up to one extra node on each side:
-  ! the stencil is x(lo:lo+ns-1) and the interval is node j to node j+1 in it.
+  !! PCHIP stencil x(lo:lo+ns-1), up to one node either side of the interval j, j+1 containing xv
   subroutine pchip_stencil(x, n, xv, lo, ns, j)
     implicit none
 
@@ -141,11 +148,8 @@ contains
 
   end subroutine pchip_stencil
 
-  ! Monotone piecewise cubic Hermite (PCHIP) interpolation on interval
-  ! [xs(j), xs(j+1)] of a stencil from pchip_stencil (Fritsch & Butland 1984
-  ! node slopes, three point one-sided slopes at the table edges; matches
-  ! scipy.interpolate.PchipInterpolator). C1 continuous, no overshoot, and
-  ! reproduces table nodes exactly.
+  !! Monotone PCHIP on interval j of the stencil
+  !! Node slopes from Fritsch & Butland (1984), three point one-sided slopes at the table edges
   pure subroutine pchip_interp(xs, ys, ns, j, x, y)
     implicit none
 

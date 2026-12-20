@@ -2,11 +2,8 @@ module mini_ch_precision
   use, intrinsic :: iso_fortran_env ! Requires fortran 2008
   implicit none
 
-  !!!
-  ! Precision kinds for mini-chem (single, double and, optionally, quad).
-  ! Try different sets should one fail to compile/give errors for any reason
-  ! Compile this module first and use it in every module that needs sp/dp.
-  !!!
+  !! Precision kinds, compile this module first
+  !! Try another set below if one does not compile
 
   private
   public :: sp, dp !, qp
@@ -23,8 +20,8 @@ module mini_ch_precision
   !integer, parameter :: qp = selected_real_kind(33, 4931)
 
   ! Ensure machine precision for single and double precision
-  ! integer, parameter :: sp = kind(1.0)
-  ! integer, parameter :: dp = kind(1.0d0)
+  !integer, parameter :: sp = kind(1.0)
+  !integer, parameter :: dp = kind(1.0d0)
 
   ! Ensure dp and qp are double and quadruple precision
   !integer, parameter ::  sp = kind(1.0)

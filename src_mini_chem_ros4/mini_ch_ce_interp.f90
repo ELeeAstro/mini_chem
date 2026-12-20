@@ -6,6 +6,7 @@ module mini_ch_ce_interp
   integer, parameter :: dp = REAL64
 
   logical :: first_call = .True.
+  character(len=200), private :: loaded_table = ''
 
   ! T, P and vmr data arrays from table
   integer :: nT, nP, npoint, nmol
@@ -28,8 +29,7 @@ module mini_ch_ce_interp
 
     real(dp), intent(out) :: mu
     real(dp), dimension(n_sp), intent(out) :: VMR
-    ! Optional network species names: when given, VMR(m) is taken from the
-    ! table column with the same name. Without it, columns are used in order.
+    ! Optional species names, matched to the table columns by name
     character(len=*), dimension(n_sp), intent(in), optional :: sp_names
 
     integer :: k
@@ -39,10 +39,15 @@ module mini_ch_ce_interp
     real(dp) :: lP_in, lT_in, y_out, T_eval, P_eval
     real(dp), dimension(4) :: mua, xa
 
-    if (first_call .eqv. .True.) then
+    if (first_call .or. trim(table) /= trim(loaded_table)) then
+      if (allocated(m_name)) then
+        deallocate(m_name,T_t,P_t,mu_t,vmr_t,lT_t,lP_t)
+      end if
       call read_ce_table(table)
+      loaded_table = table
       first_call = .False.
     end if
+    if (n_sp > nmol) error stop 'Requested more species than the IC table contains'
 
     if (present(sp_names)) then
       do m = 1, n_sp
@@ -72,8 +77,7 @@ module mini_ch_ce_interp
     lP_in = log10(P_eval)
     lT_in = log10(T_eval)
 
-    ! Monotone PCHIP interpolation: along log P at each T node of the stencil,
-    ! then along log T
+    !! PCHIP in log P at each T node, then in log T
     call pchip_stencil(lP_t, nP, lP_in, ip_lo, nPs, jP)
     call pchip_stencil(lT_t, nT, lT_in, it_lo, nTs, jT)
     ip_hi = ip_lo + nPs - 1
@@ -135,9 +139,7 @@ module mini_ch_ce_interp
 
   end subroutine read_ce_table
 
-  ! Choose the PCHIP stencil around the interval containing xv.
-  ! Interval [x(i), x(i+1)] is used with up to one extra node on each side:
-  ! the stencil is x(lo:lo+ns-1) and the interval is node j to node j+1 in it.
+  !! PCHIP stencil x(lo:lo+ns-1), up to one node either side of the interval j, j+1 containing xv
   subroutine pchip_stencil(x, n, xv, lo, ns, j)
     implicit none
 
@@ -164,11 +166,8 @@ module mini_ch_ce_interp
 
   end subroutine pchip_stencil
 
-  ! Monotone piecewise cubic Hermite (PCHIP) interpolation on interval
-  ! [xs(j), xs(j+1)] of a stencil from pchip_stencil (Fritsch & Butland 1984
-  ! node slopes, three point one-sided slopes at the table edges; matches
-  ! scipy.interpolate.PchipInterpolator). C1 continuous, no overshoot, and
-  ! reproduces table nodes exactly.
+  !! Monotone PCHIP on interval j of the stencil
+  !! Node slopes from Fritsch & Butland (1984), three point one-sided slopes at the table edges
   pure subroutine pchip_interp(xs, ys, ns, j, x, y)
     implicit none
 
@@ -252,8 +251,7 @@ module mini_ch_ce_interp
     real(dp), intent(in) ::  var
     integer :: jl, jm, ju
 
-    ! Search an array using bi-section (numerical methods)
-    ! Then return array index that is lower than var in arr
+    !! Bisection search, index of the element below var (Numerical Recipes)
 
     jl = 0
     ju = n+1

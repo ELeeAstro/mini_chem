@@ -40,17 +40,15 @@ contains
 
     allocate(Keq(n_reac), re_f(n_reac), re_r(n_reac))
 
-    ! First find the reverse reaction coefficents (Keq)
+    !! Equilibrium constants (Keq)
     call reverse_reactions(T_in)
-    ! Find the forward, backward and net reaction rates
+    !! Forward and reverse rate coefficients
     call reaction_rates(T_in, P_cgs, nd_atm)
 
-    ! Number of equations = n_sp - Helium
+    !! Number of equations = n_sp - He
     n_eq = n_sp - 1
 
-    ! -----------------------------------------
-    ! ***  parameters for the RODAS-solver  ***
-    ! -----------------------------------------
+    !! RODAS parameters
 
     rtol = 1.0e-3_dp
     atol = 1.0e-30_dp
@@ -86,7 +84,7 @@ contains
 
     nfail = 0
 
-    ! Scale VMR to 1 and limit
+    !! Scale VMR to 1 and limit
     VMR(:) = max(VMR(:)/sum(VMR(:)),1e-30_dp)
 
     !! Pass VMR to y array (He is passive and is not integrated)
@@ -130,8 +128,7 @@ contains
       !  exit
       !end if
 
-      ! On failure the solver returns with t_now < t_end. Retry from there, but stop
-      ! if a retry makes no progress or after 50 failed calls.
+      !! Retry a failed call, stop if it makes no progress or after 50 failures
       if (idid < 0) then
         nfail = nfail + 1
         if ((t_now <= t_old) .or. (nfail >= 50)) then
@@ -147,7 +144,7 @@ contains
     !! Pass y to VMR array
     VMR(1:n_eq) = y(:)
 
-    ! Scale VMR to 1 and limit
+    !! Scale VMR to 1 and limit
     VMR(:) = max(VMR(:)/sum(VMR(:)),1e-30_dp)
 
     deallocate(rwork, iwork, Keq, re_r, re_f, y, y_old)

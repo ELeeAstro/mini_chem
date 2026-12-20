@@ -41,17 +41,15 @@ contains
 
     allocate(Keq(n_reac), re_f(n_reac), re_r(n_reac))
 
-    ! First find the reverse reaction coefficents (Keq)
+    !! Equilibrium constants (Keq)
     call reverse_reactions(T_in)
-    ! Find the forward, backward and net reaction rates
+    !! Forward and reverse rate coefficients
     call reaction_rates(T_in, P_cgs, nd_atm)
 
-    ! Number of equations = n_sp - Helium
+    !! Number of equations = n_sp - He
     n_eq = n_sp - 1
 
-    ! -----------------------------------------
-    ! ***  parameters for the DVODE solver  ***
-    ! -----------------------------------------
+    !! DVODE parameters
 
     itask = 1
     istate = 1
@@ -114,7 +112,7 @@ contains
 
     ncall = 0
 
-    ! Scale VMR to 1 and limit
+    !! Scale VMR to 1 and limit
     VMR(:) = max(VMR(:)/sum(VMR(:)),1e-30_dp)
 
     !! Pass VMR to y array
@@ -148,8 +146,7 @@ contains
 
       ncall = ncall + 1
 
-      ! istate = -1: internal step limit reached, continue (with a fresh start every
-      ! 10 calls). istate < -1: solver failure, stop. Give up after 200 calls.
+      !! Continue at the step limit (istate = -1), restart every 10 calls, stop on failure or after 200 calls
       if (istate < -1) then
         print*, 'mini_ch_dvode: DVODE failed, istate = ', istate, ' t = ', t_now, ' of ', t_end
         exit
@@ -167,7 +164,7 @@ contains
     !! Pass y to VMR array
     VMR(1:n_eq) = y(:)
 
-    ! Scale VMR to 1 and limit
+    !! Scale VMR to 1 and limit
     VMR(:) = max(VMR(:)/sum(VMR(:)),1e-30_dp)
 
     deallocate(Keq, re_r, re_f, rtol, atol, rwork, iwork, y, y_old)

@@ -39,17 +39,17 @@ program mini_chem_main
   ! Initial time
   t_now = 0.0_dp
 
-  ! Read the reaction and species list (needed to match CE table species by name)
+  !! Read the reaction and species list
   call read_react_list(data_file, sp_file, net_dir, met)
   if (size(g_sp) /= n_sp) error stop 'n_sp in mini_chem.nml does not match the species file'
 
-  ! Give intial conditions to VMR array
+  !! Initial conditions from the CE table
   if (CE_IC .eqv. .True.) then
     call interp_ce_table(n_sp, T_in, P_in, VMR_IC(:), mu, IC_file, g_sp(:)%c)
   end if
 
 
-  ! Save the inital conditions to file
+  !! Save the initial conditions to file
   ! Rescale IC to 1
   VMR_IC(:) = VMR_IC(:)/sum(VMR_IC(:))
   print*, 'integrator: ', g_sp(:)%c, ' VMR sum'
@@ -60,7 +60,7 @@ program mini_chem_main
   write(u,*) 'n', 'time', g_sp(:)%c
   write(u,*) 0, 0.0, VMR_IC(:)
 
-  ! Give initial conditions to VMR array
+  !! Give initial conditions to VMR array
   VMR(:) = max(VMR_IC(:),1e-30_dp)
  
   !! Do time marching loop

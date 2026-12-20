@@ -45,8 +45,7 @@ contains
     !! Scale stellar flux to flux at planetary atmosphere
     Finc(:) = ((Rs * Rsun)/(sm_ax * au))**2 * s_flux(:)
 
-    ! Direct-beam calculation for each wavelength. Rayleigh scattering is treated as
-    ! extinction only: there is no scattered or diffuse radiation field.
+    !! Direct beam for each wavelength, Rayleigh scattering as extinction only
     do l = 1, nwl
       ! Find total opacity [cm2 g-1] in each layer
       do i = 1, nlay

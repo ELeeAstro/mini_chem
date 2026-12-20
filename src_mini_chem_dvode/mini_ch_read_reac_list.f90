@@ -38,8 +38,7 @@ contains
 
       allocate(re(i)%stoi_re(re(i)%n_re), re(i)%stoi_pr(re(i)%n_pr))
       read(u,*) (re(i)%stoi_re(j),j=1,re(i)%n_re), (re(i)%stoi_pr(k),k=1,re(i)%n_pr)
-      ! The rate equations count each listed species once, so write a coefficient of 2
-      ! by listing the species twice (e.g. CH4, CH4) with stoichiometric factors of 1.
+      !! Stoichiometric factors must be 1, list a species twice for a factor of 2
       if (any(re(i)%stoi_re(:) /= 1) .or. any(re(i)%stoi_pr(:) /= 1)) then
         print*, 'Reaction ', i, ': list repeated species instead of stoichiometric factors /= 1'
         error stop 'read_react_list: stoichiometric factors must be 1'

@@ -10,7 +10,6 @@ contains
 
     character(len=200), intent(in) :: data_file, sp_file, net_dir, met
     integer :: i, u, j, k, u2
-    real(dp) :: sp_thresh ! photo threshold column (unused by this solver)
 
     !! Read in the reaction list
     open(newunit=u,file=trim(data_file),status='old',action='read',form='formatted')
@@ -39,8 +38,7 @@ contains
 
       allocate(re(i)%stoi_re(re(i)%n_re), re(i)%stoi_pr(re(i)%n_pr))
       read(u,*) (re(i)%stoi_re(j),j=1,re(i)%n_re), (re(i)%stoi_pr(k),k=1,re(i)%n_pr)
-      ! The rate equations count each listed species once, so write a coefficient of 2
-      ! by listing the species twice (e.g. CH4, CH4) with stoichiometric factors of 1.
+      !! Stoichiometric factors must be 1, list a species twice for a factor of 2
       if (any(re(i)%stoi_re(:) /= 1) .or. any(re(i)%stoi_pr(:) /= 1)) then
         print*, 'Reaction ', i, ': list repeated species instead of stoichiometric factors /= 1'
         error stop 'read_react_list: stoichiometric factors must be 1'
@@ -111,7 +109,7 @@ contains
 
     do i = 1, n_sp
       g_sp(i)%id = i
-      read(u,*) g_sp(i)%c, g_sp(i)%mw, sp_thresh, g_sp(i)%n_a
+      read(u,*) g_sp(i)%c, g_sp(i)%mw, g_sp(i)%thresh, g_sp(i)%n_a
       allocate(g_sp(i)%a_l(g_sp(i)%n_a))
       read(u,*) g_sp(i)%a_l(:)
       allocate(g_sp(i)%a_h(g_sp(i)%n_a))
@@ -164,5 +162,6 @@ contains
     end do
 
   end subroutine read_react_list
+
 
 end module mini_ch_read_reac_list

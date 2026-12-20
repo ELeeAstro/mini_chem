@@ -41,7 +41,7 @@ contains
     integer :: itol, itask, istate, iopt, mf, n_eq
     integer :: rworkdim, iworkdim
 
-    ! Reset on every call, so a previous cell's target cannot leak into this one.
+    !! Reset the electron relaxation for this call
     relax_e_active = .False.
     charge_eq_vmr = 0.0_dp
     if (present(vmr_hm_eq) .and. .not.present(vmr_e_eq)) then
@@ -72,17 +72,15 @@ contains
 
     allocate(Keq(n_reac), re_f(n_reac), re_r(n_reac))
 
-    ! First find the reverse reaction coefficents (Keq)
+    !! Equilibrium constants (Keq)
     call reverse_reactions(T_in)
-    ! Find the forward, backward and net reaction rates
+    !! Forward and reverse rate coefficients
     call reaction_rates(T_in, P_cgs, nd_atm)
 
-    ! Number of equations = n_sp - Helium
+    !! Number of equations = n_sp - He
     n_eq = n_sp - 1
 
-    ! -----------------------------------------
-    ! ***  parameters for the DLSODE solver  ***
-    ! -----------------------------------------
+    !! DLSODE parameters
 
     itask = 1
     istate = 1
@@ -143,7 +141,7 @@ contains
 
     ncall = 0
 
-    ! Scale VMR to 1 and limit
+    !! Scale VMR to 1 and limit
     VMR(:) = max(VMR(:)/sum(VMR(:)),1e-30_dp)
 
     !! Pass VMR to y array
@@ -180,8 +178,7 @@ contains
 
       ncall = ncall + 1
 
-      ! istate = -1: internal step limit reached, continue (with a fresh start every
-      ! 50 calls). istate < -1: solver failure, stop. Give up after 200 calls.
+      !! Continue at the step limit (istate = -1), restart every 50 calls, stop on failure or after 200 calls
       if (istate < -1) then
         print*, 'mini_ch_dlsode: DLSODE failed, istate = ', istate, ' t = ', t_now, ' of ', t_end
         exit
@@ -199,7 +196,7 @@ contains
     !! Pass y to VMR array
     VMR(1:n_eq) = y(:)
 
-    ! Scale VMR to 1 and limit
+    !! Scale VMR to 1 and limit
     VMR(:) = max(VMR(:)/sum(VMR(:)),1e-30_dp)
 
     deallocate(Keq, re_r, re_f, rwork, iwork, y, y_old)

@@ -51,17 +51,15 @@ contains
     end if
     if (.not. allocated(re_r)) allocate(re_r(n_reac))
 
-    ! First find the reverse reaction coefficents (Keq)
+    !! Equilibrium constants (Keq)
     call reverse_reactions(T_in)
     
-    ! Find the forward, backward and net reaction rates
+    !! Forward and reverse rate coefficients
     call reaction_rates(T_in, P_cgs, nd_atm, ilay)
 
-    ! -----------------------------------------
-    ! ***  parameters for the DLSODE solver  ***
-    ! -----------------------------------------
+    !! DLSODE parameters
 
-    ! Number of equations = n_sp - Helium
+    !! Number of equations = n_sp - He
     n_eq = n_sp - 1
 
     itask = 1
@@ -94,8 +92,7 @@ contains
 
     else
       ! Problem is not too stiff (not typical)
-      ! mf = 11 - Adams with a user-supplied full Jacobian. NOTE: jac_dummy supplies none,
-      ! so this branch needs mf = 10 (no Jacobian) before it can be used.
+      ! mf = 11 - non-stiff (Adams), user-supplied full Jacobian (jac_dummy gives none, use mf = 10)
       mf = 11
       rworkdim = 22 + 16*n_eq + 2*n_eq**2
       iworkdim = 30 + n_eq
@@ -124,7 +121,7 @@ contains
     ncall = 0
 
 
-    ! Scale VMR to 1 and limit
+    !! Scale VMR to 1 and limit
     VMR(:) = max(VMR(:),1e-30_dp)
     VMR(:) = VMR(:)/sum(VMR(:))
 
@@ -173,7 +170,7 @@ contains
     !! Pass y to VMR array
     VMR(1:n_eq) = y(:)
 
-    ! Scale VMR to 1 and limit
+    !! Scale VMR to 1 and limit
     VMR(:) = max(VMR(:),1e-30_dp)
     VMR(:) = VMR(:)/sum(VMR(:))
 

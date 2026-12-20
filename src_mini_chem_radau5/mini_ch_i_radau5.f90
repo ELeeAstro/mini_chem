@@ -40,21 +40,17 @@ contains
 
     allocate(Keq(n_reac), re_f(n_reac), re_r(n_reac))
 
-    ! First find the reverse reaction coefficents (Keq)
+    !! Equilibrium constants (Keq)
     call reverse_reactions(T_in)
-    ! Find the forward, backward and net reaction rates
+    !! Forward and reverse rate coefficients
     call reaction_rates(T_in, P_cgs, nd_atm)
 
-    ! Number of equations = n_sp - Helium
+    !! Number of equations = n_sp - He
     n_eq = n_sp - 1
 
-    ! -----------------------------------------
-    ! ***  parameters for the RADAU5-solver  ***
-    ! -----------------------------------------
+    !! RADAU5 parameters
 
-    ! rtol = 1e-3 (as in the other solvers) lets RADAU5 drift in O/H over very long steps
-    ! (e.g. 2000 K, 1e6-1e7 Pa against the VULCAN benchmark); 1e-6 conserves the elements.
-    rtol = 1.0e-6_dp
+    rtol = 1.0e-6_dp ! Tighter than the other solvers, conserves the elements over long steps
     atol = 1.0e-30_dp
     itol = 0
     ijac = 1
@@ -66,8 +62,7 @@ contains
     iout = 0
     idid = 0
 
-    ! Real work array
-    ! Full Jacobian, no mass matrix: LWORK = 4*N*N + 12*N + 20 (see radau5.f)
+    !! Real work array, full Jacobian, no mass matrix (radau5.f)
     lrwork = 4*n_eq*n_eq + 12*n_eq + 20
     allocate(rwork(lrwork))
     rwork(:) = 0.0_dp
@@ -82,8 +77,7 @@ contains
     rwork(8) = 0.0_dp     ! Step size change bounds rwork(8) <= hnew/hold <= rwork(9) (0 = defaults 0.2, 8.0)
     rwork(9) = 0.0_dp     !
 
-    ! Integer work array
-    ! LIWORK = 3*N + 20 (see radau5.f)
+    !! Integer work array (radau5.f)
     liwork = 3*n_eq + 20
     allocate(iwork(liwork))
     iwork(:) = 0
@@ -109,7 +103,7 @@ contains
 
     nfail = 0
 
-    ! Scale VMR to 1 and limit
+    !! Scale VMR to 1 and limit
     VMR(:) = max(VMR(:)/sum(VMR(:)),1e-30_dp)
 
     !! Pass VMR to y array (He is passive and is not integrated)
@@ -153,8 +147,7 @@ contains
       !  exit
       !end if
 
-      ! On failure the solver returns with t_now < t_end. Retry from there, but stop
-      ! if a retry makes no progress or after 50 failed calls.
+      !! Retry a failed call, stop if it makes no progress or after 50 failures
       if (idid < 0) then
         nfail = nfail + 1
         if ((t_now <= t_old) .or. (nfail >= 50)) then
@@ -170,7 +163,7 @@ contains
     !! Pass y to VMR array
     VMR(1:n_eq) = y(:)
 
-    ! Scale VMR to 1 and limit
+    !! Scale VMR to 1 and limit
     VMR(:) = max(VMR(:)/sum(VMR(:)),1e-30_dp)
 
     deallocate(rwork, iwork, Keq, re_r, re_f, y, y_old)

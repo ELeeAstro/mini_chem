@@ -44,8 +44,7 @@ contains
         lT = log10(T_tab)
         lP = log10(P_tab)
 
-        ! Interpolate log10 of the net reaction forward rate from the table with
-        ! monotone PCHIP: along log P at each T node of the stencil, then along log T
+        !! Net forward rate table, PCHIP in log P at each T node, then in log T
         call pchip_stencil(re(i)%lP(:), re(i)%nP, lP, iP_lo, nPs, jP)
         call pchip_stencil(re(i)%lT(:), re(i)%nT, lT, iT_lo, nTs, jT)
         iP_hi = iP_lo + nPs - 1
@@ -83,7 +82,7 @@ contains
 
       end select
 
-      !! Forward rate; the reverse rate follows from detailed balance: k_r = k_f/Keq * (kb T/P0)**dmu
+      !! Reverse rate from detailed balance
       re_f(i) = kf
 
       if (re(i)%re_t == 5) then
