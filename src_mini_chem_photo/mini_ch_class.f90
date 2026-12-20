@@ -39,15 +39,15 @@ module mini_ch_class
   end type species
 
   real(dp), parameter :: pi = 4.0_dp*atan(1.0_dp)
-  real(dp), parameter :: kb = 1.380649e-16_dp
-  real(dp), parameter :: R = 8.31446261815324e7_dp
+  real(dp), parameter :: kb = 1.380649e-16_dp     ! Boltzmann constant [erg K-1]
+  real(dp), parameter :: R = 8.31446261815324e7_dp ! Gas constant [erg mol-1 K-1]
   real(dp), parameter :: c_s = 2.99792458e10_dp
   real(dp), parameter :: h_p = 6.62607015e-27_dp
-  real(dp), parameter :: P0 = 1.0e6_dp
+  real(dp), parameter :: P0 = 1.0e6_dp             ! Standard-state pressure, 1 bar [dyne cm-2]
   real(dp), parameter :: amu = 1.66053906660e-24_dp
 
-  real(dp), parameter :: Rsun = 6.95700e10
-  real(dp), parameter :: au = 1.495978707e13
+  real(dp), parameter :: Rsun = 6.95700e10_dp      ! Solar radius [cm]
+  real(dp), parameter :: au = 1.495978707e13_dp    ! Astronomical unit [cm]
 
   real(dp), parameter :: f_con = 0.001_dp
   real(dp), parameter :: del_con = 0.01_dp

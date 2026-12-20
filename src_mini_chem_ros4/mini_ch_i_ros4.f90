@@ -20,19 +20,19 @@ contains
     real(dp), dimension(n_sp), intent(inout) :: VMR
     character(len=200), intent(in) :: network
 
-    integer :: ncall
+    integer :: ncall, nfail
     real(dp) :: P_cgs
 
     ! Time controls
     real(dp) :: t_now,  t_old, dt_init
 
-    ! seulex variables
-    real(dp), dimension(n_sp) :: y, y_old
+    ! ROS4 variables
+    real(dp), allocatable, dimension(:) :: y, y_old
     real(dp), allocatable, dimension(:) :: rwork
     integer, allocatable, dimension(:) :: iwork
     real(dp) :: rtol, atol
     real(dp) :: rpar
-    integer :: ifcn, itol, ijac, idfx, mljac, mujac, imas, mlmas, mumas, iout, lrwork, liwork, ipar, idid
+    integer :: ifcn, itol, ijac, idfx, mljac, mujac, imas, mlmas, mumas, iout, lrwork, liwork, ipar, idid, n_eq
 
     !! Find the number density of the atmosphere
     P_cgs = P_in * 10.0_dp   ! Convert pascal to dyne cm-2
@@ -45,6 +45,9 @@ contains
     ! Find the forward, backward and net reaction rates
     call reaction_rates(T_in, P_cgs, nd_atm)
 
+    ! Number of equations = n_sp - Helium
+    n_eq = n_sp - 1
+
     ! -----------------------------------------
     ! ***  parameters for the ROS4-solver  ***
     ! -----------------------------------------
@@ -55,21 +58,21 @@ contains
     itol = 0
     ijac = 1
     idfx = 0
-    mljac = n_sp
-    mujac = n_sp
+    mljac = n_eq
+    mujac = n_eq
     imas = 0
-    mlmas = n_sp
-    mumas = n_sp
+    mlmas = n_eq
+    mumas = n_eq
     iout = 0
     idid = 0
 
     ! Real work array
-    lrwork = n_sp*(n_sp+0+n_sp+8)+5
+    lrwork = n_eq*(n_eq+0+n_eq+8)+5
     allocate(rwork(lrwork))
     rwork(:) = 0.0_dp
 
     ! Integer work array
-    liwork = n_sp + 2
+    liwork = n_eq + 2
     allocate(iwork(liwork))
     iwork(:) = 0
 
@@ -81,8 +84,14 @@ contains
 
     ncall = 0
 
-    !! Pass VMR to y array
-    y(:) = VMR(:)
+    nfail = 0
+
+    ! Scale VMR to 1 and limit
+    VMR(:) = max(VMR(:)/sum(VMR(:)),1e-30_dp)
+
+    !! Pass VMR to y array (He is passive and is not integrated)
+    allocate(y(n_eq), y_old(n_eq))
+    y(:) = VMR(1:n_eq)
     
     do while((t_now < t_end))
 
@@ -91,21 +100,21 @@ contains
 
       select case(network)
       case('HO')
-        call ROS4(n_sp,RHS_update,ifcn,t_now,y,t_end,dt_init, &
+        call ROS4(n_eq,RHS_update,ifcn,t_now,y,t_end,dt_init, &
           &                  rtol,atol,itol, &
           &                  jac_HO,ijac,mljac,mujac,dfx_dummy,idfx, &
           &                  mas_dummy,imas,mlmas,mumas, &
           &                  solout,iout, &
           &                  rwork,lrwork,iwork,liwork,idid)
       case('CHO')
-        call ROS4(n_sp,RHS_update,ifcn,t_now,y,t_end,dt_init, &
+        call ROS4(n_eq,RHS_update,ifcn,t_now,y,t_end,dt_init, &
           &                  rtol,atol,itol, &
           &                  jac_CHO,ijac,mljac,mujac,dfx_dummy,idfx, &
           &                  mas_dummy,imas,mlmas,mumas, &
           &                  solout,iout, &
           &                  rwork,lrwork,iwork,liwork,idid)
       case('NCHO')
-        call ROS4(n_sp,RHS_update,ifcn,t_now,y,t_end,dt_init, &
+        call ROS4(n_eq,RHS_update,ifcn,t_now,y,t_end,dt_init, &
           &                  rtol,atol,itol, &
           &                  jac_NCHO,ijac,mljac,mujac,dfx_dummy,idfx, &
           &                  mas_dummy,imas,mlmas,mumas, &
@@ -121,14 +130,27 @@ contains
       !  exit
       !end if
 
+      ! On failure the solver returns with t_now < t_end. Retry from there, but stop
+      ! if a retry makes no progress or after 50 failed calls.
+      if (idid < 0) then
+        nfail = nfail + 1
+        if ((t_now <= t_old) .or. (nfail >= 50)) then
+          print*, 'mini_ch_ros4: ROS4 failed, idid = ', idid, ' t = ', t_now, ' of ', t_end
+          exit
+        end if
+      end if
+
       ncall = ncall + 1
 
     end do
 
     !! Pass y to VMR array
-    VMR(:) = y(:)
+    VMR(1:n_eq) = y(:)
 
-    deallocate(rwork, iwork, Keq, re_r, re_f)
+    ! Scale VMR to 1 and limit
+    VMR(:) = max(VMR(:)/sum(VMR(:)),1e-30_dp)
+
+    deallocate(rwork, iwork, Keq, re_r, re_f, y, y_old)
 
   end subroutine mini_ch_ros4
 

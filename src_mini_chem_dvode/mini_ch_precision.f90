@@ -3,22 +3,21 @@ module mini_ch_precision
   implicit none
 
   !!!
-  ! Different sets of single, double and quad precision availible for DMC
+  ! Precision kinds for mini-chem (single, double and, optionally, quad).
   ! Try different sets should one fail to compile/give errors for any reason
-  ! This module should be compiled first in the DMC chain and used in every
-  ! module/subroutine when required
+  ! Compile this module first and use it in every module that needs sp/dp.
   !!!
 
   private
   public :: sp, dp !, qp
 
 
-  ! Fortran 2008 intrinsic precisions - reccomonded if possible
+  ! Fortran 2008 intrinsic precisions - recommended if possible
   integer, parameter :: sp = REAL32
   integer, parameter :: dp = REAL64
   ! integer, parameter :: qp = REAL128
 
-  ! Selected real kind precisions: selected_real_kind(decimal places, exoponent)
+  ! Selected real kind precisions: selected_real_kind(decimal places, exponent)
   !integer, parameter :: sp = selected_real_kind(6, 37)
   !integer, parameter :: dp = selected_real_kind(15, 307)
   !integer, parameter :: qp = selected_real_kind(33, 4931)
@@ -27,7 +26,7 @@ module mini_ch_precision
   !integer, parameter :: sp = kind(1.0)
   !integer, parameter :: dp = kind(1.0d0)
 
-  ! Ensure dp and qp are double and quadrouple single precision
+  ! Ensure dp and qp are double and quadruple precision
   !integer, parameter ::  sp = kind(1.0)
   !integer, parameter :: dp = selected_real_kind(2*precision(1.0_sp))
   !integer, parameter :: qp = selected_real_kind(2*precision(1.0_dp))

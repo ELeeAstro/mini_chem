@@ -1,7 +1,7 @@
 import numpy as np
 import matplotlib.pylab as plt
 
-integrator = ['seulex']
+integrator = ['radau5']
 sp = ['OH','H2','H2O','H','CO','CO2','O','CH4','C2H2','NH3','N2','HCN']
 
 nint = len(integrator)

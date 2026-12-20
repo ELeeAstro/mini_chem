@@ -54,7 +54,7 @@ program mini_chem_main
   p_top = 1e-7_dp * 1e5_dp
   p_bot = 1000.0_dp * 1e5_dp
 
-  ! Generate vertical T-p-Kzz profile
+  ! Log-uniform pressure grid; T and Kzz are interpolated from the profile file below
   allocate(Tl(nlay),pl(nlay),pe(nlev),Kzz(nlay),tau_IRl(nlay))
 
 
@@ -78,7 +78,7 @@ program mini_chem_main
   ! Tl(:) = Tl(:)**(1.0_dp/4.0_dp)
   ! Kzz(:) = 1e10_dp
 
-  !! Read T-p_Kzz file and interpolate T and Kzz
+  !! Read T_p_Kzz_profiles/atm_HD189_Kzz.txt (p [dyne cm-2], T [K], Kzz [cm2 s-1]) and interpolate onto pl
   open(newunit=u,file='T_p_Kzz_profiles/atm_HD189_Kzz.txt',action='read')
   ! Read header
   read(u,*) ; read(u,*)
@@ -137,13 +137,13 @@ program mini_chem_main
 
   ! Read the species list first so the CE table can be matched by name
   call read_react_list(data_file, sp_file, net_dir, met)
+  if (size(g_sp) /= n_sp) error stop 'n_sp in mini_chem.nml does not match the species file'
 
   do i = 1, nlay
     call interp_ce_table(n_sp, Tl(i), pl(i), VMR_IC(i,:), mu(i), IC_file, g_sp(:)%c)
     !print*, i, pl(i)/1e5_dp, mu(i), VMR_IC(i,:)
   end do
 
-  ! Read the reaction and species list
   ! Save the initial conditions to file
   ! Rescale IC to 1
   do i = 1, nlay
@@ -175,7 +175,7 @@ program mini_chem_main
   t_now = 0.0_dp
 
   !! Do time marching loop
-  ! - this loop emulates what a call to the model is like in the GCM
+  ! - each step is Strang split: half-step diffusion, full-step chemistry with photolysis, half-step diffusion
   do n = 1, n_step
 
     !! First half-step of vertical diffusion (Strang splitting)
@@ -193,7 +193,7 @@ program mini_chem_main
     !! Calculate the actinic flux in the column
     call calc_actinic_flux(nlay, n_sp, Tl(:), pl(:), pe(:), mu(:), VMR(:,:), grav, mu_z, Rs, sm_ax)
 
-    ! Call dlsode - bdf method - don't send He to integrator so dimensions are n_sp-1
+    ! Chemistry layer by layer with DLSODE (BDF); He is passive and is not integrated
     do i = 1, nlay
       call mini_ch_dlsode_photo(i, Tl(i), pl(i), t_step, VMR(i,:), network)
       mu(i) = sum(VMR(i,:) * g_sp(:)%mw)

@@ -20,7 +20,7 @@ contains
     real(dp), dimension(n_sp), intent(inout) :: VMR
     character(len=200), intent(in) :: network
 
-    integer :: ncall
+    integer :: ncall, nfail
     real(dp) :: P_cgs
 
     ! Time controls
@@ -71,7 +71,7 @@ contains
 
     rwork(1) = 1.0e-16_dp ! Rounding unit - default 1e-16
     rwork(2) = 0.0_dp  ! Max step size
-    rwork(3) = 1.0e-4_dp  ! Jacobian recompuation rate
+    rwork(3) = 1.0e-4_dp  ! Jacobian recomputation criterion
     rwork(4) = 0.1_dp ! Parameter for step size selection - default 0.1
     rwork(5) = 4.0_dp  ! Parameter for step size selection - default 4.0
     rwork(6) = 0.7_dp  ! Parameter for order selection - default 0.7
@@ -79,7 +79,7 @@ contains
     rwork(8) = 0.8_dp ! Safety factor - default 0.8
     rwork(9) = 0.93_dp ! Safety factor - default 0.93
     rwork(10) = 1.0_dp ! FCN call estimated work
-    rwork(11) = 1.0_dp ! JAC call estimated work - default 5
+    rwork(11) = 1.0_dp ! Estimated work of a JAC call (default 5; set to 1 here)
     rwork(12) = 1.0_dp ! DEC call estimated work
     rwork(13) = 1.0_dp ! SOL call estimated work
 
@@ -102,6 +102,8 @@ contains
     dt_init = 0.0_dp
 
     ncall = 0
+
+    nfail = 0
 
     ! Scale VMR to 1 and limit
     VMR(:) = max(VMR(:)/sum(VMR(:)),1e-30_dp)
@@ -146,6 +148,16 @@ contains
       !if (con .eqv. .True.) then
       !  exit
       !end if
+
+      ! On failure the solver returns with t_now < t_end. Retry from there, but stop
+      ! if a retry makes no progress or after 50 failed calls.
+      if (idid < 0) then
+        nfail = nfail + 1
+        if ((t_now <= t_old) .or. (nfail >= 50)) then
+          print*, 'mini_ch_seulex: SEULEX failed, idid = ', idid, ' t = ', t_now, ' of ', t_end
+          exit
+        end if
+      end if
 
       ncall = ncall + 1
 

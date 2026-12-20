@@ -28,9 +28,9 @@ module mini_ch_class
     real(dp), allocatable, dimension(:) :: a_l, a_h
   end type species
 
-  real(dp), parameter :: kb = 1.380649e-16_dp
-  real(dp), parameter :: R = 8.31446261815324e7_dp
-  real(dp), parameter :: P0 = 1.0e6_dp
+  real(dp), parameter :: kb = 1.380649e-16_dp     ! Boltzmann constant [erg K-1]
+  real(dp), parameter :: R = 8.31446261815324e7_dp ! Gas constant [erg mol-1 K-1]
+  real(dp), parameter :: P0 = 1.0e6_dp             ! Standard-state pressure, 1 bar [dyne cm-2]
 
   real(dp), parameter :: f_con = 0.001_dp
   real(dp), parameter :: del_con = 0.01_dp

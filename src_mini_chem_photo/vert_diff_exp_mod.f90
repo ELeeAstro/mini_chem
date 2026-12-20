@@ -80,7 +80,7 @@ contains
     end do
 
     !! Prepare timestepping routine
-    !! Find minimum timestep that satifies the CFL condition
+    !! Largest stable timestep (diffusive CFL)
     dt_max = t_end
     do k = 1, nlay
       dt_max = min(dt_max,CFL*(delz(k)**2/(2.0_dp*Kzz(k))))
@@ -98,7 +98,7 @@ contains
         dt = t_end - t_now
       end if
 
-      !! Apply tracer lower boundary conditions
+      !! Apply boundary conditions (top layer copies layer 2, bottom layer fixed to q0)
       qc(1,:) = qc(2,:)
       qc(nlay,:) = q0(:)
       do n = 1, nq

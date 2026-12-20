@@ -1,7 +1,7 @@
 ## Reaction list for mini-chem ##
 # Format is:
-# reaction type (1,2 or 3 body), Tmin, Tmax
-# n reactants, n products, A, B, C (or A0, B0, C0 , A_inf, B_inf, C_inf)
+# reaction type (2: two-body, 3: three-body, 4: net-rate table), Tmin, Tmax (Tmin, Tmax unused)
+# type 2: n_re, n_pr, A, B, C | type 3: n_re, n_pr, A0, B0, C0, A_inf, B_inf, C_inf | type 4: n_re, n_pr, 'table file'
 # Stoichiometric factors for each species
 # reactant and product species
 # Number of reactions:

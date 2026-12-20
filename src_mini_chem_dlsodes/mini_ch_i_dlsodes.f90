@@ -56,11 +56,18 @@ contains
     istate = 1
     iopt = 1
 
+    ! Only NCHO has a sparse (column-wise) Jacobian for mf = 121. With jac_dummy the
+    ! Jacobian is zero and DLSODES never converges, so stop instead of hanging.
+    if (trim(network) /= 'NCHO') then
+      print*, 'mini_ch_dlsodes: network ', trim(network), ' is not supported (NCHO only)'
+      error stop 'mini_ch_dlsodes: unsupported network'
+    end if
+
     ! Method flag
     if (use_stiff .eqv. .True.) then
       ! Problem is stiff (usual)
-      ! mf = 121 - full jacobian matrix with jacobian save
-      ! mf = 222 - internal calculated jacobian
+      ! mf = 121 - stiff (BDF), sparse; structure and values from the user JAC (column-wise)
+      ! mf = 222 - structure from F, finite-difference Jacobian
       mf = 121
       rworkdim = 20 + int((2.0_dp + 1.0_dp/2.0_dp)*n_eq**2 + (11.0_dp + 9.0_dp/2.0_dp)*n_eq)
       iworkdim = 30
@@ -79,7 +86,7 @@ contains
 
     else
       ! Problem is not too stiff (not typical)
-      ! mf = 10 - full jacobian matrix with jacobian save
+      ! mf = 10 - non-stiff (Adams), functional iteration, no Jacobian
       mf = 10
       rworkdim = 20 + 16*n_eq
       iworkdim = 30
@@ -133,13 +140,18 @@ contains
 
       ncall = ncall + 1
 
-      if (mod(ncall,50) == 0) then
-        istate = 1
-      else  if (istate == -1) then
-        istate = 2
-      else if (istate < -1) then
-        print*, istate
+      ! istate = -1: internal step limit reached, continue (with a fresh start every
+      ! 50 calls). istate < -1: solver failure, stop. Give up after 200 calls.
+      if (istate < -1) then
+        print*, 'mini_ch_dlsodes: DLSODES failed, istate = ', istate, ' t = ', t_now, ' of ', t_end
         exit
+      else if (ncall >= 200) then
+        print*, 'mini_ch_dlsodes: DLSODES did not reach t_end after ', ncall, ' calls, t = ', t_now
+        exit
+      else if (mod(ncall,50) == 0) then
+        istate = 1
+      else if (istate == -1) then
+        istate = 2
       end if
 
     end do

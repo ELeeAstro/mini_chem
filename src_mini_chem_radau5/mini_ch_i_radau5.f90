@@ -20,19 +20,19 @@ contains
     real(dp), dimension(n_sp), intent(inout) :: VMR
     character(len=200), intent(in) :: network
 
-    integer :: ncall
+    integer :: ncall, nfail
     real(dp) :: P_cgs
 
     ! Time controls
     real(dp) :: t_now,  t_old, dt_init
 
-    ! seulex variables
-    real(dp), dimension(n_sp) :: y, y_old
+    ! RADAU5 variables
+    real(dp), allocatable, dimension(:) :: y, y_old
     real(dp), allocatable, dimension(:) :: rwork
     integer, allocatable, dimension(:) :: iwork
     real(dp) :: rtol, atol
     real(dp) :: rpar
-    integer :: itol, ijac, mljac, mujac, imas, mlmas, mumas, iout, lrwork, liwork, ipar, idid
+    integer :: itol, ijac, mljac, mujac, imas, mlmas, mumas, iout, lrwork, liwork, ipar, idid, n_eq
 
     !! Find the number density of the atmosphere
     P_cgs = P_in * 10.0_dp   ! Convert pascal to dyne cm-2
@@ -45,54 +45,59 @@ contains
     ! Find the forward, backward and net reaction rates
     call reaction_rates(T_in, P_cgs, nd_atm)
 
+    ! Number of equations = n_sp - Helium
+    n_eq = n_sp - 1
+
     ! -----------------------------------------
     ! ***  parameters for the RADAU5-solver  ***
     ! -----------------------------------------
 
-    rtol = 1.0e-3_dp
+    ! rtol = 1e-3 (as in the other solvers) lets RADAU5 drift in O/H over very long steps
+    ! (e.g. 2000 K, 1e6-1e7 Pa against the VULCAN benchmark); 1e-6 conserves the elements.
+    rtol = 1.0e-6_dp
     atol = 1.0e-30_dp
     itol = 0
     ijac = 1
-    mljac = n_sp
-    mujac = n_sp
+    mljac = n_eq
+    mujac = n_eq
     imas = 0
-    mlmas = n_sp
-    mumas = n_sp
+    mlmas = n_eq
+    mumas = n_eq
     iout = 0
     idid = 0
 
     ! Real work array
     ! Full Jacobian, no mass matrix: LWORK = 4*N*N + 12*N + 20 (see radau5.f)
-    lrwork = 4*n_sp*n_sp + 12*n_sp + 20
+    lrwork = 4*n_eq*n_eq + 12*n_eq + 20
     allocate(rwork(lrwork))
     rwork(:) = 0.0_dp
 
-    rwork(1) = 1.0e-16_dp ! Rounding unit - default 1e-16
-    rwork(2) = 0.0_dp  ! Safety factor
-    rwork(3) = 1.0e-4_dp  ! Jacobian recompuation rate
-    rwork(4) = 0.0_dp ! Stopping critera for Netwon step
-    rwork(5) = 0.0_dp  ! 
-    rwork(6) = 0.0_dp  ! 
-    rwork(7) = 0.0_dp  ! Max time-step
-    rwork(8) = 0.0_dp ! 
-    rwork(9) = 0.0_dp !
+    rwork(1) = 1.0e-16_dp ! Rounding unit (default 1e-16)
+    rwork(2) = 0.0_dp     ! Safety factor in step size prediction (0 = default 0.9)
+    rwork(3) = 1.0e-4_dp  ! Jacobian recomputation criterion (default 0.001; smaller = more often)
+    rwork(4) = 0.0_dp     ! Newton stopping criterion (0 = default)
+    rwork(5) = 0.0_dp     ! Keep step size if rwork(5) < hnew/hold < rwork(6) (0 = defaults 1.0, 1.2)
+    rwork(6) = 0.0_dp     !
+    rwork(7) = 0.0_dp     ! Max step size (0 = t_end - t)
+    rwork(8) = 0.0_dp     ! Step size change bounds rwork(8) <= hnew/hold <= rwork(9) (0 = defaults 0.2, 8.0)
+    rwork(9) = 0.0_dp     !
 
     ! Integer work array
     ! LIWORK = 3*N + 20 (see radau5.f)
-    liwork = 3*n_sp + 20
+    liwork = 3*n_eq + 20
     allocate(iwork(liwork))
     iwork(:) = 0
 
-    iwork(1) = 0 ! Hessenberg form?
-    iwork(2) = 0 ! Default step numbers - 0 = 100000
-    iwork(3) = 0 ! Max columns in extrapolation table - default 12
-    iwork(4) = 0 ! Switch for step size sequence - defualt 0 = 2
-    iwork(5) = 0 ! Lambda parameter for dense output
-    iwork(6) = 0 ! Number of components for which dense output is required
-    iwork(7) = 0
-    iwork(8) = 0
-    iwork(9) = 0
-    iwork(10) = 0
+    iwork(1) = 0 ! Transform Jacobian to Hessenberg form (0 = no)
+    iwork(2) = 0 ! Max number of steps (0 = 100000)
+    iwork(3) = 0 ! Max Newton iterations per step (0 = 7)
+    iwork(4) = 0 ! Newton starting values (0 = extrapolated collocation solution)
+    iwork(5) = 0 ! Number of index-1 variables (0 = N)
+    iwork(6) = 0 ! Number of index-2 variables (0)
+    iwork(7) = 0 ! Number of index-3 variables (0)
+    iwork(8) = 0 ! Step size strategy (0 = modified predictive Gustafsson controller)
+    iwork(9) = 0 ! M1 for special structure (0)
+    iwork(10) = 0 ! M2 (0 = M1)
 
     rpar = 0.0_dp
     ipar = 0
@@ -102,8 +107,14 @@ contains
 
     ncall = 0
 
-    !! Pass VMR to y array
-    y(:) = VMR(:)
+    nfail = 0
+
+    ! Scale VMR to 1 and limit
+    VMR(:) = max(VMR(:)/sum(VMR(:)),1e-30_dp)
+
+    !! Pass VMR to y array (He is passive and is not integrated)
+    allocate(y(n_eq), y_old(n_eq))
+    y(:) = VMR(1:n_eq)
 
     do while((t_now < t_end))
 
@@ -112,21 +123,21 @@ contains
 
       select case(network)
       case('HO')
-        call RADAU5(n_sp,RHS_update,t_now,y,t_end,dt_init, &
+        call RADAU5(n_eq,RHS_update,t_now,y,t_end,dt_init, &
           &                  rtol,atol,itol, &
           &                  jac_HO,ijac,mljac,mujac, &
           &                  mas_dummy,imas,mlmas,mumas, &
           &                  solout,iout, &
           &                  rwork,lrwork,iwork,liwork,rpar,ipar,idid)
       case('CHO')
-        call RADAU5(n_sp,RHS_update,t_now,y,t_end,dt_init, &
+        call RADAU5(n_eq,RHS_update,t_now,y,t_end,dt_init, &
           &                  rtol,atol,itol, &
           &                  jac_CHO,ijac,mljac,mujac, &
           &                  mas_dummy,imas,mlmas,mumas, &
           &                  solout,iout, &
           &                  rwork,lrwork,iwork,liwork,rpar,ipar,idid)
       case('NCHO')
-        call RADAU5(n_sp,RHS_update,t_now,y,t_end,dt_init, &
+        call RADAU5(n_eq,RHS_update,t_now,y,t_end,dt_init, &
           &                  rtol,atol,itol, &
           &                  jac_NCHO,ijac,mljac,mujac, &
           &                  mas_dummy,imas,mlmas,mumas, &
@@ -142,9 +153,14 @@ contains
       !  exit
       !end if
 
+      ! On failure the solver returns with t_now < t_end. Retry from there, but stop
+      ! if a retry makes no progress or after 50 failed calls.
       if (idid < 0) then
-        print*, 'mini_ch_radau5: RADAU5 failed, idid = ', idid
-        exit
+        nfail = nfail + 1
+        if ((t_now <= t_old) .or. (nfail >= 50)) then
+          print*, 'mini_ch_radau5: RADAU5 failed, idid = ', idid, ' t = ', t_now, ' of ', t_end
+          exit
+        end if
       end if
 
       ncall = ncall + 1
@@ -152,9 +168,12 @@ contains
     end do
 
     !! Pass y to VMR array
-    VMR(:) = y(:)
+    VMR(1:n_eq) = y(:)
 
-    deallocate(rwork, iwork, Keq, re_r, re_f)
+    ! Scale VMR to 1 and limit
+    VMR(:) = max(VMR(:)/sum(VMR(:)),1e-30_dp)
+
+    deallocate(rwork, iwork, Keq, re_r, re_f, y, y_old)
 
   end subroutine mini_ch_radau5
 

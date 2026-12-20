@@ -84,17 +84,18 @@ contains
       rwork(:) = 0.0_dp
       iwork(:) = 0
 
-      rwork(1) = 0.0_dp               ! Critical T value (don't integrate past time here)
-      rwork(5) = 0.0_dp              ! Initial starting timestep (start low, will adapt in DVODE)
-      rwork(6) = 0.0_dp       ! Maximum timestep
+      rwork(1) = 0.0_dp               ! TCRIT, only used for itask = 4, 5 (unused here)
+      rwork(5) = 0.0_dp              ! H0: 0 = DLSODE chooses the initial step
+      rwork(6) = 0.0_dp       ! HMAX: 0 = no limit
 
-      iwork(5) = 0               ! Max order required
+      iwork(5) = 0               ! MAXORD: 0 = default (5 for BDF)
       iwork(6) = 100000               ! Max number of internal steps
-      iwork(7) = 1                ! Number of error messages
+      iwork(7) = 1                ! MXHNIL: max 'T+H=T' warnings (printing is off via xsetf(0))
 
     else
       ! Problem is not too stiff (not typical)
-      ! mf = 11 - full jacobian matrix with jacobian save
+      ! mf = 11 - Adams with a user-supplied full Jacobian. NOTE: jac_dummy supplies none,
+      ! so this branch needs mf = 10 (no Jacobian) before it can be used.
       mf = 11
       rworkdim = 22 + 16*n_eq + 2*n_eq**2
       iworkdim = 30 + n_eq

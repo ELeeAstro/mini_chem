@@ -41,6 +41,7 @@ program mini_chem_main
 
   ! Read the reaction and species list (needed to match CE table species by name)
   call read_react_list(data_file, sp_file, net_dir, met)
+  if (size(g_sp) /= n_sp) error stop 'n_sp in mini_chem.nml does not match the species file'
 
   ! Give intial conditions to VMR array
   if (CE_IC .eqv. .True.) then
@@ -51,7 +52,7 @@ program mini_chem_main
   ! Save the inital conditions to file
   ! Rescale IC to 1
   VMR_IC(:) = VMR_IC(:)/sum(VMR_IC(:))
-  print*, 'integrator: ', g_sp(:)%c, 'He', 'VMR sum'
+  print*, 'integrator: ', g_sp(:)%c, ' VMR sum'
   print*, 'IC: ', VMR_IC(:), sum(VMR_IC(:))
 
   integrator = 'ros4'
@@ -59,7 +60,7 @@ program mini_chem_main
   write(u,*) 'n', 'time', g_sp(:)%c
   write(u,*) 0, 0.0, VMR_IC(:)
 
-  ! Give intial conditions to VMR array
+  ! Give initial conditions to VMR array
   VMR(:) = max(VMR_IC(:),1e-30_dp)
  
   !! Do time marching loop
@@ -72,16 +73,10 @@ program mini_chem_main
     ! Time now
     print*, n, n_step, t_now
 
-    !! Scale VMR to 1
-    VMR(:) = max(VMR(:)/sum(VMR(:)),1e-30_dp)
-
-    ! Call ros4 - Rosenbrock method - don't send He to integrator so dimensions are n_sp-1
-    call mini_ch_ros4(T_in, P_in, t_step, VMR(1:n_sp-1), network)
+    ! Call ros4 - Rosenbrock method of order 4 (He is passive and is not integrated)
+    call mini_ch_ros4(T_in, P_in, t_step, VMR(:), network)
     print*, 'ros4: ', VMR(:), sum(VMR(:))
     write(u,*) n, t_now, VMR(:)
-
-    !! Scale VMR to 1
-    VMR(:) = max(VMR(:)/sum(VMR(:)),1e-30_dp)
 
   end do
 

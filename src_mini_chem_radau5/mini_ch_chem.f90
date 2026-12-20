@@ -20,7 +20,7 @@ contains
     real(dp) :: kf
     real(dp), dimension(4) :: lkfa
 
-    !! Calculate the forward and backward, and then net reaction rates for each reaction
+    !! Calculate the forward and reverse rate coefficients for each reaction
     do i = 1, n_reac
 
       if (re(i)%re_t == 2) then
@@ -58,7 +58,7 @@ contains
        
       end if
 
-      !! Limit for very small forward rates
+      !! Forward rate; the reverse rate follows from detailed balance: k_r = k_f/Keq * (kb T/P0)**dmu
       re_f(i) = kf
 
       re_r(i) = re_f(i)/Keq(i) * ((kb * T)/P0)**(re(i)%dmu)

@@ -41,6 +41,7 @@ program mini_chem_main
 
   ! Read the reaction and species list (needed to match CE table species by name)
   call read_react_list(data_file, sp_file, net_dir, met)
+  if (size(g_sp) /= n_sp) error stop 'n_sp in mini_chem.nml does not match the species file'
 
   ! Give intial conditions to VMR array
   if (CE_IC .eqv. .True.) then
@@ -51,7 +52,7 @@ program mini_chem_main
   ! Save the inital conditions to file
   ! Rescale IC to 1
   VMR_IC(:) = VMR_IC(:)/sum(VMR_IC(:))
-  print*, 'integrator: ', g_sp(:)%c, 'He', 'VMR sum'
+  print*, 'integrator: ', g_sp(:)%c, ' VMR sum'
   print*, 'IC: ', VMR_IC(:), sum(VMR_IC(:))
 
   integrator = 'radau5'
@@ -59,8 +60,8 @@ program mini_chem_main
   write(u,*) 'n', 'time', g_sp(:)%c
   write(u,*) 0, 0.0, VMR_IC(:)
 
-  ! Give intial conditions to VMR array
-  VMR(:) = VMR_IC(:)
+  ! Give initial conditions to VMR array
+  VMR(:) = max(VMR_IC(:),1e-30_dp)
  
   !! Do time marching loop
   ! - this loop emulates what a call to the model is like in the GCM
@@ -72,17 +73,10 @@ program mini_chem_main
     ! Time now
     print*, n, n_step, t_now
 
-    !! Scale VMR to 1
-    VMR(:) = VMR(:)/sum(VMR(:))
-
-    ! Call radau5 - implicit Runge-Kutta method of order 5 
-    ! - don't send He to integrator so dimensions are n_sp-1
-    call mini_ch_radau5(T_in, P_in, t_step, VMR(1:n_sp-1), network)
+    ! Call radau5 - implicit Runge-Kutta method of order 5 (He is passive and is not integrated)
+    call mini_ch_radau5(T_in, P_in, t_step, VMR(:), network)
     print*, 'radau5: ', VMR(:), sum(VMR(:))
     write(u,*) n, t_now, VMR(:)
-
-    !! Scale VMR to 1
-    VMR(:) = VMR(:)/sum(VMR(:))
 
   end do
 

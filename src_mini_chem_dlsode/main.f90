@@ -41,6 +41,7 @@ program mini_chem_main
 
   ! Read the reaction and species list (needed to match CE table species by name)
   call read_react_list(data_file, sp_file, net_dir, met)
+  if (size(g_sp) /= n_sp) error stop 'n_sp in mini_chem.nml does not match the species file'
 
   ! Give intial conditions to VMR array
   if (CE_IC .eqv. .True.) then
@@ -51,14 +52,15 @@ program mini_chem_main
   ! Save the inital conditions to file
   ! Rescale IC to 1
   VMR_IC(:) = VMR_IC(:)/sum(VMR_IC(:))
-  print*, 'integrator: ', g_sp(:)%c, ' He', ' VMR sum'
+  print*, 'integrator: ', g_sp(:)%c, ' VMR sum'
   print*, 'IC: ', VMR_IC(:), sum(VMR_IC(:))
 
   integrator = 'dlsode'
   open(newunit=u,file='outputs_dlsode/'//trim(integrator)//'.txt',status='replace',action='write')
-  write(u,*) 'n', 'time', g_sp(:)%c, ' He'
+  write(u,*) 'n', 'time', g_sp(:)%c
   write(u,*) 0, 0.0, VMR_IC(:)
 
+  ! Give initial conditions to VMR array
   VMR(:) = max(VMR_IC(:),1e-30_dp)
  
   !! Do time marching loop
@@ -71,7 +73,7 @@ program mini_chem_main
     ! Time now
     print*, n, n_step, t_now
 
-    ! Call dlsode - bdf method
+    ! Call dlsode - BDF method (He is passive and is not integrated)
     call mini_ch_dlsode(T_in, P_in, t_step, VMR(:), network)
     print*, 'dlsode: ', VMR(:), sum(VMR(:))
     write(u,*) n, t_now, VMR(:)

@@ -91,8 +91,8 @@ contains
     ! Method flag
     if (use_stiff .eqv. .True.) then
       ! Problem is stiff (usual)
-      ! mf = 21 - full jacobian matrix with jacobian save
-      ! mf = 22 - internal calculated jacobian
+      ! mf = 21 - stiff (BDF), user-supplied full Jacobian
+      ! mf = 22 - stiff (BDF), internally generated (finite-difference) full Jacobian
       mf = 21
       rworkdim = 22 +  9*n_eq + n_eq**2
       iworkdim = 20 + n_eq
@@ -106,7 +106,7 @@ contains
       iwork(:) = 0
 
       rwork(1) = 0.0_dp               ! Critical T value (don't integrate past time here)
-      rwork(5) = 0.0_dp              ! Initial starting timestep (start low, will adapt in DVODE)
+      rwork(5) = 0.0_dp              ! H0: 0 = DLSODE chooses the initial step
       rwork(6) = 0.0_dp       ! Maximum timestep
 
       iwork(5) = 0               ! Max order required
@@ -115,7 +115,7 @@ contains
 
     else
       ! Problem is not too stiff (not typical)
-      ! mf = 11 - full jacobian matrix with jacobian save
+      ! mf = 11 - non-stiff (Adams), user-supplied full Jacobian
       mf = 11
       rworkdim = 22 + 16*n_eq + 2*n_eq**2
       iworkdim = 30 + n_eq
@@ -180,13 +180,18 @@ contains
 
       ncall = ncall + 1
 
-      if (mod(ncall,50) == 0) then
-        istate = 1
-      else  if (istate == -1) then
-        istate = 2
-      else if (istate < -1) then
-        print*, 'dlsode: ', istate
+      ! istate = -1: internal step limit reached, continue (with a fresh start every
+      ! 50 calls). istate < -1: solver failure, stop. Give up after 200 calls.
+      if (istate < -1) then
+        print*, 'mini_ch_dlsode: DLSODE failed, istate = ', istate, ' t = ', t_now, ' of ', t_end
         exit
+      else if (ncall >= 200) then
+        print*, 'mini_ch_dlsode: DLSODE did not reach t_end after ', ncall, ' calls, t = ', t_now
+        exit
+      else if (mod(ncall,50) == 0) then
+        istate = 1
+      else if (istate == -1) then
+        istate = 2
       end if
 
     end do

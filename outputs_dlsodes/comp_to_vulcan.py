@@ -1,7 +1,6 @@
 import numpy as np
 import matplotlib.pylab as plt
 import pickle
-from PIL import Image
 
 
 filename = '../vulcan_benchmark_data/net-T1500KlogP7.0-NCHO-solar_hot_noHe.vul'

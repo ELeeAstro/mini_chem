@@ -1,7 +1,5 @@
-import numpy as np
-import matplotlib.pylab as plt
-import seaborn as sns
-
+# Compare the final mini-chem 1D profile (dlsode.txt) with VULCAN.
+# Run make_mix_table.py first to write HD189_photo.txt; run from outputs_photo/.
 import numpy as np
 import matplotlib.pylab as plt
 import seaborn as sns

@@ -129,7 +129,7 @@ contains
     ! Solve for each tracer
     ! =========================
     ! You can parallelize across n (independent RHS):
-    ! !$omp parallel do default(none) shared(nq,nlay,q,q0,Df,wcell,inv_dt,THETA,bp,cp) private(n,k,rhs)
+    ! !$omp parallel do default(none) shared(nq,nlay,q,q0,Df,wcell,inv_dt,a,bp,cp) private(n,k,rhs)
     do n = 1, nq
       ! ---- Assemble RHS (depends on tracer q(:,n) and boundary q0(n)) ----
       rhs(1) = inv_dt*q(1,n) - (1.0_dp - THETA)*wcell(1) * ( &

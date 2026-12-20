@@ -14,7 +14,7 @@ out_species = ['OH','H2','H2O','H','CO','CO2','O','CH4','C2H2','NH3','N2','HCN',
 
 
 ost = '{:<8s}'.format('(dyn/cm2)')  + '{:>9s}'.format('(K)') + '{:>9s}'.format('(cm)') + '\n'
-ost += '{:<8s}'.format('Pressure')  + '{:>9s}'.format('Temp')+ '{:>9s}'.format('Hight')
+ost += '{:<8s}'.format('Pressure')  + '{:>9s}'.format('Temp')+ '{:>9s}'.format('Height')
 for sp in out_species: ost += '{:>10s}'.format(sp) 
 ost +='\n'
  

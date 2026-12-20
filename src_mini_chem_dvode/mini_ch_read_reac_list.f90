@@ -32,10 +32,18 @@ contains
         read(u,*) re(i)%n_re, re(i)%n_pr, re(i)%A0, re(i)%B0, re(i)%C0, re(i)%Ainf, re(i)%Binf, re(i)%Cinf
       else if (re(i)%re_t == 4) then
         read(u,*) re(i)%n_re, re(i)%n_pr, re(i)%fname
+      else
+        error stop 'read_react_list: unsupported reaction type'
       end if
 
       allocate(re(i)%stoi_re(re(i)%n_re), re(i)%stoi_pr(re(i)%n_pr))
       read(u,*) (re(i)%stoi_re(j),j=1,re(i)%n_re), (re(i)%stoi_pr(k),k=1,re(i)%n_pr)
+      ! The rate equations count each listed species once, so write a coefficient of 2
+      ! by listing the species twice (e.g. CH4, CH4) with stoichiometric factors of 1.
+      if (any(re(i)%stoi_re(:) /= 1) .or. any(re(i)%stoi_pr(:) /= 1)) then
+        print*, 'Reaction ', i, ': list repeated species instead of stoichiometric factors /= 1'
+        error stop 'read_react_list: stoichiometric factors must be 1'
+      end if
 
       allocate(re(i)%c_re(re(i)%n_re),re(i)%c_pr(re(i)%n_pr))
       read(u,*) (re(i)%c_re(j),j=1,re(i)%n_re), (re(i)%c_pr(k),k=1,re(i)%n_pr)
@@ -53,7 +61,7 @@ contains
         re(i)%lT(:) = log10(re(i)%T(:))
         read(u2,*)
         read(u2,*) (re(i)%P(k), k = 1, re(i)%nP)
-        ! Convert P from bar to dyne
+        ! Convert P from bar to dyne cm-2
         re(i)%P(:) = re(i)%P(:) * 1.0e6_dp
         re(i)%lP(:) = log10(re(i)%P(:))
         read(u2,*)
@@ -81,7 +89,7 @@ contains
       ! print*, (re(i)%stoi_re(j),j=1,re(i)%n_re), (re(i)%stoi_pr(k),k=1,re(i)%n_pr)
       ! print*, (re(i)%c_re(j),j=1,re(i)%n_re), ' -> ', (re(i)%c_pr(k),k=1,re(i)%n_pr)
 
-      ! We now find the delta mu.the difference in the number of products - reactants
+      ! dmu = (sum of product stoichiometries) - (sum of reactant stoichiometries)
       re(i)%dmu = real(sum(re(i)%stoi_pr(:)) - sum(re(i)%stoi_re(:)),dp)
 
       !print*, i, re(i)%dmu

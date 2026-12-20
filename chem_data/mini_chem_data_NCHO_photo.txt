@@ -1,7 +1,7 @@
 ## Reaction list for mini-chem ##
 # Format is:
-# reaction type (1, 2, 3 body, 4 net table, 5 photochem), Tmin, Tmax
-# n reactants, n products, A, B, C (or A0, B0, C0 , A_inf, B_inf, C_inf)
+# reaction type (2: two-body, 3: three-body, 4: net-rate table, 5: photodissociation), Tmin, Tmax (Tmin, Tmax unused)
+# type 2: n_re, n_pr, A, B, C | type 3: n_re, n_pr, A0, B0, C0, A_inf, B_inf, C_inf | type 4: n_re, n_pr, 'table file' | type 5: n_re, n_pr, branch index (column of <species>_branch.csv)
 # Stoichiometric factors for each species
 # reactant and product species
 # Number of reactions:

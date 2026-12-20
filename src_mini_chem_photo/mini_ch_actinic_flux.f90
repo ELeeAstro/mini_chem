@@ -45,7 +45,8 @@ contains
     !! Scale stellar flux to flux at planetary atmosphere
     Finc(:) = ((Rs * Rsun)/(sm_ax * au))**2 * s_flux(:)
 
-    ! Do direct beam calculation for each wavelength
+    ! Direct-beam calculation for each wavelength. Rayleigh scattering is treated as
+    ! extinction only: there is no scattered or diffuse radiation field.
     do l = 1, nwl
       ! Find total opacity [cm2 g-1] in each layer
       do i = 1, nlay
@@ -56,7 +57,7 @@ contains
         end do
       end do
 
-      ! Find total optical depth at each level - assume ghost later to zero pressure equal to uppermost opacity value
+      ! Find total optical depth at each level - ghost layer from p = 0 to pe(1) with the opacity of layer 1
       tau_tot(1) = (k_tot(1) * pe(1)) / grav
       do i = 1, nlay
         tau_tot(i+1) = tau_tot(i) + (k_tot(i) * dpe(i)) / grav

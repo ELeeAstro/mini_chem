@@ -19,7 +19,7 @@ contains
     real(dp) :: kf
     real(dp), dimension(4) :: lkfa
 
-    !! Calculate the forward and backward, and then net reaction rates for each reaction
+    !! Calculate the forward and reverse rate coefficients for each reaction
     do i = 1, n_reac
 
       select case(re(i)%re_t)
@@ -79,10 +79,11 @@ contains
       case default
 
         print*, 'Invalid reaction type: ', i, re(i)%re_t
+        error stop 'reaction_rates: unsupported reaction type'
 
       end select
 
-      !! Limit forward rate for very small values
+      !! Forward rate; the reverse rate follows from detailed balance: k_r = k_f/Keq * (kb T/P0)**dmu
       re_f(i) = kf
 
       if (re(i)%re_t == 5) then
