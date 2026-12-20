@@ -82,10 +82,6 @@ Contains a standalone version using the rodas ODE solver (experimental).
 
 Contains a standalone version using the ros4 ODE solver (experimental).
 
-### src_mini_chem_limex
-
-Contains a standalone version using the limex ODE solver (experimental).
-
 ### outputs_*
 
 Contains the outputs and plotting scripts for the 0D test code. comp_to_vulcan.py can be used to benchmark against vulcan 0D cases.
